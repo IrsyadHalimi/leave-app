@@ -260,7 +260,20 @@ def submit_leave(
     current_user: User = Depends(require_permission("leave:create")),
     db: Session = Depends(get_db),
 ):
-    leave = create_leave_request(db, current_user, payload)
+    target_user = current_user
+    if payload.employee_id and payload.employee_id != current_user.id:
+        perms = get_user_permission_codes(db, current_user.id)
+        if "leave:view_all" not in perms and "rbac:manage" not in perms and "ticket:manage" not in perms:
+            raise HTTPException(
+                status_code=403,
+                detail="You are only allowed to submit leave requests for yourself",
+            )
+        found = db.get(User, payload.employee_id)
+        if not found or not found.is_active:
+            raise HTTPException(status_code=404, detail="Target employee not found or inactive")
+        target_user = found
+
+    leave = create_leave_request(db, target_user, payload)
     return serialize_leave(db, leave)
 
 

@@ -476,3 +476,36 @@ def test_unlimited_text_poh_map_and_leave_extension_consistency(client: TestClie
     )
     assert cal.status_code == 200
     assert "days" in cal.json() and len(cal.json()["days"]) >= 1
+
+    # 5. Submit on behalf: Employee CANNOT submit for another employee (403)
+    s_ob = date.today() + timedelta(days=180)
+    forbidden_ob = client.post(
+        "/api/v1/leaves",
+        headers=emp,
+        json={
+            "employee_id": fajar["id"],
+            "leave_type_id": lt_id,
+            "start_date": str(s_ob),
+            "end_date": str(s_ob + timedelta(days=5)),
+            "return_to_site_date": str(s_ob + timedelta(days=6)),
+            "total_days": 6,
+        },
+    )
+    assert forbidden_ob.status_code == 403
+
+    # Admin CAN submit on behalf of Fajar -> leave belongs to Fajar
+    admin_ob = client.post(
+        "/api/v1/leaves",
+        headers=admin,
+        json={
+            "employee_id": fajar["id"],
+            "leave_type_id": lt_id,
+            "start_date": str(s_ob),
+            "end_date": str(s_ob + timedelta(days=5)),
+            "return_to_site_date": str(s_ob + timedelta(days=6)),
+            "total_days": 6,
+            "reason": "Submitted by HRD on behalf of employee",
+        },
+    )
+    assert admin_ob.status_code == 201, admin_ob.text
+    assert admin_ob.json()["user_id"] == fajar["id"]

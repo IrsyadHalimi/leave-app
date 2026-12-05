@@ -94,6 +94,7 @@ class ReturnConfirmationOut(BaseSchema):
 
 
 class LeaveCreate(BaseModel):
+    employee_id: uuid.UUID | None = None
     leave_type_id: uuid.UUID
     poh_location_id: uuid.UUID | None = None
     roster_cycle_start: date | None = None
