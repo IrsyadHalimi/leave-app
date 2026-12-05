@@ -222,3 +222,90 @@ def get_active_leaves_map(
         )
 
     return {"summary": summary, "total_active": len(items), "items": items}
+
+
+@router.get("/calendar-events")
+def get_calendar_events(
+    year: int = Query(..., ge=2020, le=2100),
+    month: int = Query(..., ge=1, le=12),
+    site_id: uuid.UUID | None = Query(default=None),
+    department_id: uuid.UUID | None = Query(default=None),
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns departures (start_date) and returns (return_to_site_date) grouped by YYYY-MM-DD
+    for the requested calendar month.
+    """
+    import calendar as py_calendar
+
+    last_day = py_calendar.monthrange(year, month)[1]
+    month_start = date(year, month, 1)
+    month_end = date(year, month, last_day)
+
+    stmt = (
+        select(LeaveRequest)
+        .join(User, User.id == LeaveRequest.user_id)
+        .where(
+            LeaveRequest.status.notin_(["REJECTED", "CANCELLED"]),
+            (
+                (LeaveRequest.start_date >= month_start) & (LeaveRequest.start_date <= month_end)
+            )
+            | (
+                (LeaveRequest.return_to_site_date >= month_start)
+                & (LeaveRequest.return_to_site_date <= month_end)
+            ),
+        )
+        .order_by(LeaveRequest.start_date.asc())
+    )
+    if site_id:
+        stmt = stmt.where(User.site_id == site_id)
+    if department_id:
+        stmt = stmt.where(User.department_id == department_id)
+
+    leaves = list(db.scalars(stmt).all())
+    days: dict[str, dict[str, list]] = {}
+
+    def _ensure_day(day_key: str):
+        if day_key not in days:
+            days[day_key] = {"departures": [], "returns": []}
+
+    for lv in leaves:
+        emp = db.get(User, lv.user_id)
+        if not emp:
+            continue
+        site = db.get(Site, emp.site_id) if emp.site_id else None
+        dept = db.get(Department, emp.department_id) if emp.department_id else None
+        poh_id = lv.poh_location_id or emp.homebase_location_id
+        poh = db.get(TravelLocation, poh_id) if poh_id else None
+
+        payload = {
+            "leave_id": str(lv.id),
+            "request_number": lv.request_number,
+            "employee_name": emp.full_name,
+            "employee_code": emp.employee_code,
+            "site_name": site.name if site else "-",
+            "department_name": dept.name if dept else "-",
+            "poh_label": f"{poh.code} — {poh.city}" if poh else "-",
+            "start_date": str(lv.start_date),
+            "end_date": str(lv.end_date),
+            "return_to_site_date": str(lv.return_to_site_date),
+            "status": lv.status,
+            "confirmation_status": lv.return_confirmation.confirmation_status if lv.return_confirmation else "PENDING",
+        }
+
+        if month_start <= lv.start_date <= month_end:
+            key = str(lv.start_date)
+            _ensure_day(key)
+            days[key]["departures"].append(payload)
+
+        if month_start <= lv.return_to_site_date <= month_end:
+            key = str(lv.return_to_site_date)
+            _ensure_day(key)
+            days[key]["returns"].append(payload)
+
+    return {
+        "year": year,
+        "month": month,
+        "days": days,
+    }

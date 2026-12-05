@@ -467,3 +467,12 @@ def test_unlimited_text_poh_map_and_leave_extension_consistency(client: TestClie
         json={"decision": "REJECTED"},
     )
     assert double_dec.status_code == 400
+
+    # 4. Calendar events endpoint returns departures & returns grouped by date
+    cal = client.get(
+        "/api/v1/analytics/calendar-events",
+        headers=admin,
+        params={"year": date.today().year, "month": date.today().month},
+    )
+    assert cal.status_code == 200
+    assert "days" in cal.json() and len(cal.json()["days"]) >= 1
