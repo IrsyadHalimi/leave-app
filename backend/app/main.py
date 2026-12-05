@@ -32,7 +32,9 @@ def _scheduled_reminder_job():
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    # In production, schema changes MUST be applied via `alembic upgrade head`
+    if settings.APP_ENV != "production":
+        Base.metadata.create_all(bind=engine)
     scheduler.add_job(
         _scheduled_reminder_job,
         "interval",
