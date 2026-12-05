@@ -18,7 +18,9 @@ import {
   SearchableSelect,
   SelectDropdown,
 } from '../components/molecules';
+import { EmployeesManagerOrganism } from '../components/organisms';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
+import { useConfirm } from '../context/ConfirmContext';
 
 const MASTER_RESOURCES = [
   { value: 'sites', label: 'Mining Sites' },
@@ -31,7 +33,8 @@ const MASTER_RESOURCES = [
 ];
 
 export function AdminSettingsPage() {
-  const [tab, setTab] = useState('rbac'); // 'rbac' | 'routes' | 'masters'
+  const confirm = useConfirm();
+  const [tab, setTab] = useState('employees'); // 'employees' | 'rbac' | 'routes' | 'masters'
   const [feedback, setFeedback] = useState('');
 
   // RBAC State
@@ -53,13 +56,17 @@ export function AdminSettingsPage() {
   });
   const [masterForm, setMasterForm] = useState({ code: '', name: '', extra: '', lat: '0', lon: '0' });
 
-  useEffect(() => {
-    apiRequest('/permissions').then(setPermissions).catch(() => {});
+  const refreshUsersList = () => {
     apiRequest('/users', { params: { page_size: 100 } })
       .then((res) =>
         setUsers((res.items || []).map((u) => ({ value: u.id, label: u.full_name, description: u.employee_code })))
       )
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    apiRequest('/permissions').then(setPermissions).catch(() => {});
+    refreshUsersList();
   }, []);
 
   useEffect(() => {
@@ -84,6 +91,13 @@ export function AdminSettingsPage() {
 
   const handleCreateRole = async (e) => {
     e.preventDefault();
+    const ok = await confirm({
+      title: 'Create New Role?',
+      message: `Add dynamic role "${newRole.name}" (${newRole.code})?`,
+      confirmLabel: 'Create Role',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setFeedback('');
     try {
       await apiRequest('/roles', { method: 'POST', body: newRole });
@@ -97,6 +111,13 @@ export function AdminSettingsPage() {
 
   const toggleRolePermission = async (role, permId) => {
     const exists = role.permission_ids.includes(permId);
+    const ok = await confirm({
+      title: exists ? 'Revoke Permission?' : 'Grant Permission?',
+      message: `${exists ? 'Remove' : 'Assign'} this permission for role "${role.name}"?`,
+      confirmLabel: exists ? 'Revoke' : 'Grant',
+      variant: exists ? 'danger' : 'primary',
+    });
+    if (!ok) return;
     const nextIds = exists
       ? role.permission_ids.filter((id) => id !== permId)
       : [...role.permission_ids, permId];
@@ -114,6 +135,13 @@ export function AdminSettingsPage() {
 
   const handleSaveUserRoute = async () => {
     if (!routeUserId) return;
+    const ok = await confirm({
+      title: 'Save Approval Order?',
+      message: `Save ${routeSteps.length} custom approval step(s) for the selected employee?`,
+      confirmLabel: 'Save Order',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setFeedback('');
     try {
       await apiRequest(`/workflows/users/${routeUserId}/route`, {
@@ -135,6 +163,13 @@ export function AdminSettingsPage() {
 
   const handleCreateMaster = async (e) => {
     e.preventDefault();
+    const ok = await confirm({
+      title: 'Add Master Record?',
+      message: `Add "${masterForm.name}" (${masterForm.code}) to ${masterResource}?`,
+      confirmLabel: 'Add Record',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setFeedback('');
     try {
       const body = { code: masterForm.code, name: masterForm.name };
@@ -160,6 +195,9 @@ export function AdminSettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <Surface elevation="sm" className="p-4 sm:p-5 flex flex-wrap items-center gap-2">
+        <Button variant={tab === 'employees' ? 'primary' : 'white'} size="sm" onClick={() => setTab('employees')}>
+          Employees
+        </Button>
         <Button variant={tab === 'rbac' ? 'primary' : 'white'} size="sm" onClick={() => setTab('rbac')}>
           Roles &amp; Permissions
         </Button>
@@ -176,6 +214,9 @@ export function AdminSettingsPage() {
           {feedback}
         </div>
       )}
+
+      {/* TAB 0: EMPLOYEE MASTER DATA */}
+      {tab === 'employees' && <EmployeesManagerOrganism onUsersChanged={refreshUsersList} />}
 
       {/* TAB 1: DYNAMIC RBAC MATRIX */}
       {tab === 'rbac' && (
@@ -253,7 +294,7 @@ export function AdminSettingsPage() {
               Dynamic Approval Order per Employee
             </Heading>
             <Text size="sm" tone="muted" className="mt-1">
-              Urutan role (mis. Atasan -&gt; PM -&gt; GM -&gt; HRD) dapat diubah dinamis per karyawan tanpa hardcode.
+              Customize the approval role sequence (e.g. Supervisor -&gt; PM -&gt; GM -&gt; HRD) per employee without hardcoding.
             </Text>
           </div>
 

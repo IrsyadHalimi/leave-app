@@ -13,3 +13,4 @@ export {
 } from './AdminOrganisms';
 export { InputShowcaseOrganism } from './InputShowcaseOrganism';
 export { ActiveLeavesMapOrganism } from './ActiveLeavesMapOrganism';
+export { EmployeesManagerOrganism } from './EmployeesManagerOrganism';

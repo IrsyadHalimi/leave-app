@@ -12,10 +12,12 @@ import { Badge, Button, DateInput, Heading, Icon, Surface, Text } from '../compo
 import { FormField, SearchableSelect, StatCard } from '../components/molecules';
 import { ActiveLeavesMapOrganism } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { formatCurrency } from '../utils/format';
 
 export function DashboardPage({ onNavigate }) {
   const { hasPermission } = useAuth();
+  const confirm = useConfirm();
   const [filters, setFilters] = useState({
     site_id: '',
     department_id: '',
@@ -57,6 +59,13 @@ export function DashboardPage({ onNavigate }) {
   }, [loadAnalytics]);
 
   const handleRunReminders = async () => {
+    const ok = await confirm({
+      title: 'Run Reminder Check?',
+      message: 'This will scan upcoming leaves and unbooked tickets and send new reminder notifications.',
+      confirmLabel: 'Run Check',
+      variant: 'sky',
+    });
+    if (!ok) return;
     setReminderNotice('');
     try {
       const res = await apiRequest('/reminders/run', { method: 'POST' });

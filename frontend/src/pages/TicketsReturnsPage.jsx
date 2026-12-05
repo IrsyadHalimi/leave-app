@@ -20,12 +20,14 @@ import {
 } from '../components/molecules';
 import { DataTable } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 import { formatCurrency, getStatusBadgeVariant } from '../utils/format';
 
 export function TicketsReturnsPage() {
   const { hasPermission } = useAuth();
+  const confirm = useConfirm();
   const [tab, setTab] = useState('tickets'); // 'tickets' | 'returns'
   const [search, setSearch] = useState('');
   const [ticketStatus, setTicketStatus] = useState('');
@@ -83,6 +85,13 @@ export function TicketsReturnsPage() {
   const handleSaveTicket = async (e) => {
     e.preventDefault();
     if (!editingTicket) return;
+    const ok = await confirm({
+      title: 'Save Ticket Update?',
+      message: `Save changes for ${editingTicket.request_number} (${editingTicket.leg_type}) with status ${ticketForm.ticket_status}?`,
+      confirmLabel: 'Save Ticket',
+      variant: 'primary',
+    });
+    if (!ok) return;
     setFeedback('');
     try {
       await apiRequest(`/tickets/${editingTicket.id}`, {
@@ -104,6 +113,13 @@ export function TicketsReturnsPage() {
   };
 
   const handleConfirmReturn = async (leaveId, confirmationStatus) => {
+    const ok = await confirm({
+      title: 'Update Return Status?',
+      message: `Confirm updating this employee's return status to ${confirmationStatus.replace(/_/g, ' ')}?`,
+      confirmLabel: 'Yes, Update',
+      variant: confirmationStatus === 'RESCHEDULE_FLIGHT' ? 'sky' : 'primary',
+    });
+    if (!ok) return;
     setFeedback('');
     try {
       await apiRequest(`/leaves/${leaveId}/return-confirm`, {
@@ -284,7 +300,7 @@ export function TicketsReturnsPage() {
                 placeholder="XK92LP"
               />
             </FormField>
-            <FormField label="Ticket Price (Text Number)">
+            <FormField label="Ticket Price">
               <NumberInput
                 prefix="Rp"
                 value={ticketForm.ticket_price}

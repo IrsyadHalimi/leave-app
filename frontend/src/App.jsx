@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Bell,
+  Calendar,
   CalendarDays,
   LayoutDashboard,
   LogOut,
@@ -11,8 +12,10 @@ import { Button, Heading, Icon, Text } from './components/atoms';
 import { AdminSidebar, AdminTopbar } from './components/organisms';
 import { AdminTemplate } from './components/templates';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ConfirmProvider, useConfirm } from './context/ConfirmContext';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LeaveCalendarPage } from './pages/LeaveCalendarPage';
 import { LeavesPage } from './pages/LeavesPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotificationsPage } from './pages/NotificationsPage';
@@ -22,39 +25,66 @@ import { getInitials } from './utils/format';
 const PAGE_TITLES = {
   dashboard: {
     title: 'Ticket Cost & Roster Analytics',
-    subtitle: 'Real-time flight spend, approval workload, and site return readiness',
+    subtitle: 'Real-time flight spend, POH leave map, and return readiness',
+  },
+  calendar: {
+    title: 'Leave & Return Calendar',
+    subtitle: 'Monthly schedule of departing and returning employees without overlap',
   },
   leaves: {
-    title: 'Roster Leave & Dynamic Approvals',
-    subtitle: 'Submit leave requests, pending job handovers, and track multi-step approvals',
+    title: 'Roster Leave & Approvals',
+    subtitle: 'Submit leave requests, pending tasks, extensions, and track approvals',
   },
   tickets: {
     title: 'Flight Tickets & Return Confirmations',
-    subtitle: 'Manage outbound/return bookings, ticket prices, and return-to-site confirmations',
+    subtitle: 'Manage flight bookings, ticket prices, and return-to-site confirmations',
   },
   notifications: {
     title: 'Reminders & Notifications',
     subtitle: 'Automated H-X ticket booking and return confirmation reminders',
   },
   settings: {
-    title: 'Dynamic Configuration & RBAC',
-    subtitle: 'Configure roles, permission matrix, per-user approval order, and master data',
+    title: 'Dynamic Configuration & Access',
+    subtitle: 'Configure roles, permissions, per-user approval order, and master data',
   },
 };
 
 function AuthenticatedShell() {
   const { user, logout, hasPermission } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const confirm = useConfirm();
+
+  const canSeeAnalytics = hasPermission('analytics:view') || hasPermission('leave:view_all') || hasPermission('leave:approve');
+  const [activeTab, setActiveTab] = useState(() => (canSeeAnalytics ? 'dashboard' : 'leaves'));
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
 
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: 'Sign Out?',
+      message: 'Are you sure you want to sign out of your workspace?',
+      confirmLabel: 'Yes, Sign Out',
+      variant: 'danger',
+    });
+    if (ok) logout();
+  };
+
   const sidebarGroups = useMemo(() => {
-    const overviewItems = [
-      { key: 'dashboard', label: 'Analytics Dashboard', icon: LayoutDashboard },
-      { key: 'leaves', label: 'Roster Leaves', icon: CalendarDays },
-      { key: 'tickets', label: 'Tickets & Returns', icon: Plane },
-      { key: 'notifications', label: 'Reminders', icon: Bell },
-    ];
+    const overviewItems = [];
+    if (canSeeAnalytics) {
+      overviewItems.push({ key: 'dashboard', label: 'Analytics Dashboard', icon: LayoutDashboard });
+      overviewItems.push({ key: 'calendar', label: 'Leave Calendar', icon: Calendar });
+    }
+    overviewItems.push({
+      key: 'leaves',
+      label: canSeeAnalytics ? 'Roster Leaves' : 'My Leave Requests',
+      icon: CalendarDays,
+    });
+    overviewItems.push({
+      key: 'tickets',
+      label: hasPermission('ticket:manage') ? 'Tickets & Returns' : 'My Tickets & Return',
+      icon: Plane,
+    });
+    overviewItems.push({ key: 'notifications', label: 'Reminders', icon: Bell });
 
     const systemItems = [];
     if (
@@ -70,11 +100,11 @@ function AuthenticatedShell() {
       { title: 'Operations', items: overviewItems },
       { title: 'System', items: systemItems },
     ];
-  }, [hasPermission]);
+  }, [canSeeAnalytics, hasPermission]);
 
   const handleNavSelect = (key) => {
     if (key === 'logout') {
-      logout();
+      handleLogout();
       return;
     }
     setActiveTab(key);
@@ -120,18 +150,11 @@ function AuthenticatedShell() {
               {meta.subtitle}
             </Text>
           </div>
-          <Button
-            variant="white"
-            size="sm"
-            leftIcon={<Icon as={LogOut} size="sm" />}
-            onClick={logout}
-          >
-            Sign Out
-          </Button>
         </div>
       }
     >
       {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
+      {activeTab === 'calendar' && <LeaveCalendarPage />}
       {activeTab === 'leaves' && <LeavesPage />}
       {activeTab === 'tickets' && <TicketsReturnsPage />}
       {activeTab === 'notifications' && <NotificationsPage />}
@@ -157,7 +180,9 @@ function AppGate() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppGate />
+      <ConfirmProvider>
+        <AppGate />
+      </ConfirmProvider>
     </AuthProvider>
   );
 }

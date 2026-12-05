@@ -76,10 +76,10 @@ export function LoginPage() {
         </form>
 
         <div className="bg-sky-tint p-3.5 text-[12px] text-ink-secondary leading-[1.6]">
-          <div className="font-bold text-brand mb-1">Seeded Accounts (Password: password123)</div>
-          <div>Admin/HRD: admin@mining.co.id</div>
-          <div>Atasan: atasan@mining.co.id &bull; PM: pm@mining.co.id</div>
-          <div>GM: gm@mining.co.id &bull; Karyawan: karyawan@mining.co.id</div>
+          <div className="font-bold text-brand mb-1">Demo Accounts (Password: password123)</div>
+          <div>Admin / HRD: admin@mining.co.id</div>
+          <div>Supervisor: atasan@mining.co.id &bull; PM: pm@mining.co.id</div>
+          <div>GM: gm@mining.co.id &bull; Employee: karyawan@mining.co.id</div>
         </div>
       </Surface>
     </div>

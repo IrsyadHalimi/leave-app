@@ -20,15 +20,22 @@ cd D:\newprojects\leave-app
 docker compose up -d
 ```
 
-### 2. Jalankan Backend FastAPI & Seed Data Awal
+### 2. Jalankan Migrasi Alembic, Seeder & Backend FastAPI
 ```bash
 cd D:\newprojects\leave-app\backend
 copy .env.example .env
 pip install -r requirements.txt
+alembic upgrade head
 python -m app.db.seed
 uvicorn app.main:app --reload --port 8000
 ```
 Dokumentasi API otomatis tersedia di `http://localhost:8000/docs`.
+
+> **Migrasi Skema Selanjutnya (Production-Ready)**:
+> ```bash
+> alembic revision --autogenerate -m "deskripsi_perubahan"
+> alembic upgrade head
+> ```
 
 ### 3. Jalankan Frontend React
 ```bash

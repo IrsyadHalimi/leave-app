@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { Eye, MapPin, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import { Badge, Button, Heading, Icon, Surface, Text } from '../atoms';
 
 const URGENCY_STYLES = {
   CRITICAL: {
-    label: 'Segera Kembali (<= 2 Hari)',
+    label: 'Returning Very Soon (<= 2 Days)',
+    short: 'Urgent',
     fill: '#DC2626',
     bgClass: 'bg-danger text-surface',
     softClass: 'bg-danger-soft text-danger',
   },
   SOON: {
-    label: 'Persiapan Kembali (3-5 Hari)',
+    label: 'Returning Soon (3-5 Days)',
+    short: 'Soon',
     fill: '#D97706',
     bgClass: 'bg-[#D97706] text-surface',
     softClass: 'bg-[#FEF3C7] text-[#B45309]',
   },
   SAFE: {
-    label: 'Masih Lama Kembali (>= 6 Hari)',
+    label: 'Long Stay (>= 6 Days)',
+    short: 'Safe',
     fill: '#0EA5E9',
     bgClass: 'bg-sky text-surface',
     softClass: 'bg-sky-soft text-brand',
@@ -29,17 +32,68 @@ function projectCoord(lat, lon) {
   const x = ((lon - 94) / (142 - 94)) * 860 + 20;
   const y = ((7 - lat) / (7 - -12)) * 320 + 20;
   return {
-    x: Math.max(24, Math.min(876, x)),
-    y: Math.max(24, Math.min(336, y)),
+    x: Math.max(36, Math.min(864, x)),
+    y: Math.max(32, Math.min(316, y)),
   };
+}
+
+/**
+ * Deterministic marker decluttering pass so nearby POH nodes & labels NEVER overlap.
+ * Preserves original (anchorX, anchorY) to draw a crisp leader line when nudged.
+ */
+function declutterMarkers(rawMarkers) {
+  const nodes = rawMarkers.map((m) => {
+    const pos = projectCoord(m.latitude, m.longitude);
+    return {
+      ...m,
+      anchorX: pos.x,
+      anchorY: pos.y,
+      x: pos.x,
+      y: pos.y,
+    };
+  });
+
+  const minDistX = 64;
+  const minDistY = 44;
+
+  for (let iter = 0; iter < 12; iter++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const dx = nodes[j].x - nodes[i].x;
+        const dy = nodes[j].y - nodes[i].y;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+
+        if (absX < minDistX && absY < minDistY) {
+          const pushX = (minDistX - absX) / 2 + 2;
+          const pushY = (minDistY - absY) / 2 + 2;
+          const dirX = dx >= 0 ? 1 : -1;
+          const dirY = dy >= 0 ? 1 : -1;
+
+          if (absX > absY) {
+            nodes[i].x -= dirX * pushX;
+            nodes[j].x += dirX * pushX;
+          } else {
+            nodes[i].y -= dirY * pushY;
+            nodes[j].y += dirY * pushY;
+          }
+
+          nodes[i].x = Math.max(36, Math.min(864, nodes[i].x));
+          nodes[i].y = Math.max(32, Math.min(316, nodes[i].y));
+          nodes[j].x = Math.max(36, Math.min(864, nodes[j].x));
+          nodes[j].y = Math.max(32, Math.min(316, nodes[j].y));
+        }
+      }
+    }
+  }
+  return nodes;
 }
 
 const URGENCY_PRIORITY = { CRITICAL: 3, SOON: 2, SAFE: 1 };
 
 /**
  * ActiveLeavesMapOrganism
- * Visual map of employees currently on leave plotted by POH GPS coordinates
- * with color-coded return urgency levels (Red / Amber / Sky Blue).
+ * Interactive Indonesia POH Map with anti-overlap markers and Side Detail Panel.
  */
 export function ActiveLeavesMapOrganism({ filters = {} }) {
   const [data, setData] = useState({ summary: { CRITICAL: 0, SOON: 0, SAFE: 0 }, total_active: 0, items: [] });
@@ -68,7 +122,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
     loadMapData();
   }, [loadMapData]);
 
-  // Group active leaves by POH marker
+  // Group employees by POH and run collision-avoidance so nodes never stack or overlap
   const markers = useMemo(() => {
     const groups = new Map();
     for (const item of data.items || []) {
@@ -91,16 +145,21 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
         g.urgency = item.urgency_level;
       }
     }
-    return Array.from(groups.values());
+    return declutterMarkers(Array.from(groups.values()));
   }, [data.items, urgencyFilter]);
 
+  const selectedMarker = useMemo(
+    () => markers.find((m) => m.poh_code === selectedPoh) || null,
+    [markers, selectedPoh]
+  );
+
   const visibleEmployees = useMemo(() => {
+    if (selectedMarker) return selectedMarker.employees;
     return (data.items || []).filter((item) => {
-      if (selectedPoh && item.poh_code !== selectedPoh) return false;
       if (urgencyFilter && item.urgency_level !== urgencyFilter) return false;
       return true;
     });
-  }, [data.items, selectedPoh, urgencyFilter]);
+  }, [data.items, selectedMarker, urgencyFilter]);
 
   return (
     <Surface elevation="sm" className="p-5 sm:p-6 flex flex-col gap-5 min-w-0">
@@ -111,15 +170,15 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
           </div>
           <div>
             <Heading as="h2" size="lg">
-              Peta Sebaran Karyawan Cuti per POH (Daerah Asal)
+              Active Employees on Leave by POH (Homebase Map)
             </Heading>
             <Text size="sm" tone="muted">
-              Total aktif cuti: {data.total_active} karyawan &bull; Klik titik POH untuk melihat detail
+              {data.total_active} employee(s) currently on leave &bull; Click any POH node to view details in the side panel
             </Text>
           </div>
         </div>
 
-        {/* Interactive Urgency Legend / Filter */}
+        {/* Urgency Legend / Filter */}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant={urgencyFilter === '' ? 'primary' : 'white'}
@@ -129,13 +188,16 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
               setSelectedPoh('');
             }}
           >
-            Semua ({data.total_active})
+            All ({data.total_active})
           </Button>
           {(['CRITICAL', 'SOON', 'SAFE']).map((lvl) => (
             <button
               key={lvl}
               type="button"
-              onClick={() => setUrgencyFilter((prev) => (prev === lvl ? '' : lvl))}
+              onClick={() => {
+                setUrgencyFilter((prev) => (prev === lvl ? '' : lvl));
+                setSelectedPoh('');
+              }}
               className={`h-9 px-3 text-[12px] font-bold flex items-center gap-2 cursor-pointer transition-opacity ${
                 urgencyFilter === lvl ? URGENCY_STYLES[lvl].bgClass : URGENCY_STYLES[lvl].softClass
               }`}
@@ -153,15 +215,14 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        {/* Left 2/3: Sharp Indonesia POH Coordinate Map */}
-        <div className="xl:col-span-2 bg-canvas p-3 sm:p-4 shadow-inset min-w-0">
+        {/* Left 2/3: Anti-Overlap Indonesia POH Map */}
+        <div className="xl:col-span-2 bg-canvas p-3 sm:p-4 shadow-inset min-w-0 flex flex-col gap-3">
           <svg
             viewBox="0 0 900 360"
             className="w-full h-auto block select-none"
             role="img"
-            aria-label="Peta sebaran POH karyawan cuti di Indonesia"
+            aria-label="Indonesia map of employees currently on leave by POH"
           >
-            {/* Subtle Coordinate Grid Lines */}
             {[80, 160, 240, 320].map((y) => (
               <line key={y} x1="0" y1={y} x2="900" y2={y} stroke="#E2E8F0" strokeWidth="1" />
             ))}
@@ -171,38 +232,50 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
 
             {/* Clean Geometric Indonesia Archipelago Silhouettes */}
             <g fill="#E0F2FE" stroke="#BAE6FD" strokeWidth="1.5">
-              {/* Sumatra */}
               <polygon points="40,60 95,95 160,185 185,235 155,245 100,175 30,90" />
-              {/* Java */}
               <polygon points="195,245 275,255 370,275 365,292 270,276 190,262" />
-              {/* Bali & Nusa Tenggara */}
               <polygon points="382,278 445,282 545,292 540,304 440,294 380,290" />
-              {/* Kalimantan */}
               <polygon points="300,115 395,95 455,135 445,215 365,220 295,180" />
-              {/* Sulawesi */}
               <polygon points="485,135 555,130 560,150 515,165 535,205 510,235 485,225 495,180 475,160" />
-              {/* Maluku */}
               <polygon points="595,155 645,145 660,195 615,210" />
-              {/* Papua */}
               <polygon points="690,170 770,175 870,205 870,265 785,250 725,225 685,195" />
             </g>
 
-            {/* Plotted POH GPS Coordinate Markers */}
+            {/* Leader lines for decluttered markers */}
             {markers.map((m) => {
-              const { x, y } = projectCoord(m.latitude, m.longitude);
+              const moved = Math.hypot(m.x - m.anchorX, m.y - m.anchorY) > 4;
+              if (!moved) return null;
+              return (
+                <g key={`leader-${m.poh_code}`}>
+                  <line
+                    x1={m.anchorX}
+                    y1={m.anchorY}
+                    x2={m.x}
+                    y2={m.y}
+                    stroke="#64748B"
+                    strokeWidth="1"
+                    strokeDasharray="3 2"
+                  />
+                  <rect x={m.anchorX - 2.5} y={m.anchorY - 2.5} width="5" height="5" fill="#0F172A" />
+                </g>
+              );
+            })}
+
+            {/* Non-Overlapping Grouped POH Markers */}
+            {markers.map((m) => {
               const color = URGENCY_STYLES[m.urgency].fill;
               const isSelected = selectedPoh === m.poh_code;
               return (
                 <g
                   key={m.poh_code}
-                  transform={`translate(${x}, ${y})`}
+                  transform={`translate(${m.x}, ${m.y})`}
                   onClick={() => setSelectedPoh((prev) => (prev === m.poh_code ? '' : m.poh_code))}
                   className="cursor-pointer"
                 >
                   {isSelected && (
-                    <rect x="-14" y="-14" width="28" height="28" fill={color} opacity="0.22" />
+                    <rect x="-15" y="-15" width="30" height="30" fill={color} opacity="0.22" />
                   )}
-                  <rect x="-9" y="-9" width="18" height="18" fill={color} />
+                  <rect x="-10" y="-10" width="20" height="20" fill={color} />
                   <text
                     x="0"
                     y="4"
@@ -214,7 +287,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
                   >
                     {m.employees.length}
                   </text>
-                  <rect x="-26" y="13" width="52" height="16" fill="#FFFFFF" opacity="0.92" />
+                  <rect x="-26" y="13" width="52" height="16" fill="#FFFFFF" opacity="0.95" />
                   <text
                     x="0"
                     y="24"
@@ -230,22 +303,55 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
               );
             })}
           </svg>
+
+          {/* Compact POH Quick Selector Strip (guarantees easy access even with many POHs) */}
+          {markers.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {markers.map((m) => (
+                <button
+                  key={`chip-${m.poh_code}`}
+                  type="button"
+                  onClick={() => setSelectedPoh((prev) => (prev === m.poh_code ? '' : m.poh_code))}
+                  className={`px-2.5 py-1.5 text-[12px] font-bold flex items-center gap-1.5 cursor-pointer shadow-xs ${
+                    selectedPoh === m.poh_code
+                      ? 'bg-brand text-surface'
+                      : 'bg-surface text-ink hover:bg-sky-soft'
+                  }`}
+                >
+                  <Icon as={Eye} size={12} />
+                  <span>
+                    {m.poh_code} ({m.employees.length})
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Right 1/3: Active On-Leave Employee List */}
-        <div className="flex flex-col gap-3 min-w-0 max-h-[380px] overflow-y-auto">
+        {/* Right 1/3: Side Detail Panel */}
+        <div className="flex flex-col gap-3 min-w-0 max-h-[420px] overflow-y-auto">
           <div className="flex items-center justify-between gap-2">
-            <Text as="span" size="sm" weight="bold" tone="secondary" className="uppercase">
-              {selectedPoh ? `POH ${selectedPoh} (${visibleEmployees.length})` : `Daftar Sedang Cuti (${visibleEmployees.length})`}
-            </Text>
+            <div>
+              <Text as="div" size="sm" weight="bold" tone="secondary" className="uppercase">
+                {selectedMarker
+                  ? `POH Details: ${selectedMarker.poh_code} — ${selectedMarker.poh_city}`
+                  : `Employees on Leave (${visibleEmployees.length})`}
+              </Text>
+              {selectedMarker && (
+                <Text as="div" size="sm" tone="muted">
+                  Coordinates: {selectedMarker.latitude}, {selectedMarker.longitude}
+                </Text>
+              )}
+            </div>
             {selectedPoh && (
-              <button
-                type="button"
+              <Button
+                variant="white"
+                size="icon"
                 onClick={() => setSelectedPoh('')}
-                className="text-[12px] font-bold text-brand hover:underline cursor-pointer"
+                aria-label="Clear selected POH"
               >
-                Reset POH
-              </button>
+                <Icon as={X} size="sm" />
+              </Button>
             )}
           </div>
 
@@ -255,7 +361,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
             </Text>
           ) : visibleEmployees.length === 0 ? (
             <Text size="sm" tone="muted" className="py-8 text-center">
-              Tidak ada karyawan cuti pada filter ini.
+              No employees currently on leave for this filter.
             </Text>
           ) : (
             visibleEmployees.map((emp) => {
@@ -272,16 +378,16 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
                       </Text>
                     </div>
                     <span className={`px-2 py-1 text-[12px] font-bold shrink-0 ${style.bgClass}`}>
-                      H-{emp.days_until_return}
+                      {emp.days_until_return}d left
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <Text as="span" size="sm" tone="secondary">
-                      Kembali: <strong>{emp.return_to_site_date}</strong>
+                      Return: <strong>{emp.return_to_site_date}</strong>
                     </Text>
                     <div className="flex items-center gap-1.5">
                       {emp.extended_count > 0 && (
-                        <Badge variant="sky">Extend +{emp.extended_count}</Badge>
+                        <Badge variant="sky">Extended +{emp.extended_count}</Badge>
                       )}
                       <Badge variant="muted">{emp.confirmation_status}</Badge>
                     </div>

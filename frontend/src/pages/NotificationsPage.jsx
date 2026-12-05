@@ -3,10 +3,12 @@ import { apiRequest } from '../api/client';
 import { Badge, Button, Heading, Icon, Surface, Text } from '../components/atoms';
 import { Pagination } from '../components/molecules';
 import { useAuth } from '../context/AuthContext';
+import { useConfirm } from '../context/ConfirmContext';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 
 export function NotificationsPage() {
   const { hasPermission } = useAuth();
+  const confirm = useConfirm();
   const notifQuery = usePaginatedQuery('/notifications', { pageSize: 10 });
 
   const markRead = async (id) => {
@@ -15,6 +17,13 @@ export function NotificationsPage() {
   };
 
   const triggerEngine = async () => {
+    const ok = await confirm({
+      title: 'Run Reminder Engine?',
+      message: 'Generate reminder notifications for all active H-X rules now?',
+      confirmLabel: 'Run Now',
+      variant: 'sky',
+    });
+    if (!ok) return;
     await apiRequest('/reminders/run', { method: 'POST' });
     notifQuery.refetch();
   };
