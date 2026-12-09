@@ -21,6 +21,7 @@ import {
 import { DataTable } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -29,6 +30,7 @@ import { formatCurrency, getStatusBadgeVariant } from '../utils/format';
 export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
+  const toast = useToast();
   const [tab, setTab] = usePersistedState('tickets_subtab', 'tickets'); // 'tickets' | 'returns'
   const [search, setSearch] = usePersistedState('tickets_search', initialSearch);
   const [ticketStatus, setTicketStatus] = usePersistedState('tickets_status', '');
@@ -50,15 +52,14 @@ export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
     ticket_price: '0',
     ticket_status: 'BOOKED',
   });
-  const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     apiRequest('/masters/airlines', { params: { page_size: 100 } })
       .then((res) =>
         setAirlines((res.items || []).map((a) => ({ value: a.id, label: a.name, description: a.code })))
       )
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load airlines list.'));
+  }, [toast]);
 
   const ticketParams = useMemo(
     () => ({
@@ -100,7 +101,6 @@ export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
       variant: 'primary',
     });
     if (!ok) return;
-    setFeedback('');
     try {
       await apiRequest(`/tickets/${editingTicket.id}`, {
         method: 'PUT',
@@ -112,11 +112,11 @@ export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
           ticket_status: ticketForm.ticket_status,
         },
       });
-      setFeedback(`Ticket ${editingTicket.request_number} (${editingTicket.leg_type}) updated.`);
+      toast.success(`Ticket ${editingTicket.request_number} (${editingTicket.leg_type}) updated.`);
       setEditingTicket(null);
       ticketsQuery.refetch();
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to update ticket.');
     }
   };
 
@@ -128,16 +128,15 @@ export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
       variant: confirmationStatus === 'RESCHEDULE_FLIGHT' ? 'sky' : 'primary',
     });
     if (!ok) return;
-    setFeedback('');
     try {
       await apiRequest(`/leaves/${leaveId}/return-confirm`, {
         method: 'POST',
         body: { confirmation_status: confirmationStatus },
       });
-      setFeedback(`Return status updated to ${confirmationStatus}.`);
+      toast.success(`Return status updated to ${confirmationStatus.replace(/_/g, ' ')}.`);
       returnsQuery.refetch();
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to update return status.');
     }
   };
 
@@ -272,12 +271,6 @@ export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
           </div>
         )}
       </Surface>
-
-      {feedback && (
-        <div className="bg-sky-soft text-brand px-4 py-3 text-[14px] font-bold">
-          {feedback}
-        </div>
-      )}
 
       {/* Inline Ticket Edit Panel */}
       {editingTicket && (

@@ -2,13 +2,12 @@ from contextlib import asynccontextmanager
 import logging
 
 from apscheduler.schedulers.background import BackgroundScheduler
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.exceptions import register_exception_handlers
 from app.db.session import Base, SessionLocal, engine
 import app.models  # noqa: F401 - register all SQLAlchemy models
 from app.services.reminder_service import run_reminder_engine
@@ -62,14 +61,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
-
-
-@app.exception_handler(IntegrityError)
-async def integrity_error_handler(_: Request, exc: IntegrityError):
-    return JSONResponse(
-        status_code=409,
-        content={"detail": "Data conflict: duplicate unique value or invalid foreign key reference."},
-    )
+register_exception_handlers(app)
 
 
 @app.get("/health", tags=["Health"])

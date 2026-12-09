@@ -22,6 +22,7 @@ import { EmployeesManagerOrganism } from '../components/organisms';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 
 const MASTER_RESOURCES = [
   { value: 'sites', label: 'Mining Sites' },
@@ -35,8 +36,8 @@ const MASTER_RESOURCES = [
 
 export function AdminSettingsPage() {
   const confirm = useConfirm();
+  const toast = useToast();
   const [tab, setTab] = usePersistedState('settings_subtab', 'employees'); // 'employees' | 'rbac' | 'routes' | 'masters'
-  const [feedback, setFeedback] = useState('');
 
   // RBAC State
   const [permissions, setPermissions] = useState([]);
@@ -62,11 +63,13 @@ export function AdminSettingsPage() {
       .then((res) =>
         setUsers((res.items || []).map((u) => ({ value: u.id, label: u.full_name, description: u.employee_code })))
       )
-      .catch(() => {});
+      .catch((err) => toast.error(err.message || 'Failed to load users list.'));
   };
 
   useEffect(() => {
-    apiRequest('/permissions').then(setPermissions).catch(() => {});
+    apiRequest('/permissions')
+      .then(setPermissions)
+      .catch((err) => toast.error(err.message || 'Failed to load permissions.'));
     refreshUsersList();
   }, []);
 
@@ -85,8 +88,11 @@ export function AdminSettingsPage() {
           }))
         )
       )
-      .catch(() => setRouteSteps([]));
-  }, [routeUserId]);
+      .catch((err) => {
+        setRouteSteps([]);
+        toast.error(err.message || 'Failed to load user approval route.');
+      });
+  }, [routeUserId, toast]);
 
   const roleOptions = rolesQuery.items.map((r) => ({ value: r.id, label: r.name, description: r.code }));
 
@@ -99,14 +105,13 @@ export function AdminSettingsPage() {
       variant: 'primary',
     });
     if (!ok) return;
-    setFeedback('');
     try {
       await apiRequest('/roles', { method: 'POST', body: newRole });
       setNewRole({ code: '', name: '', description: '' });
-      setFeedback('Dynamic role created.');
+      toast.success('Dynamic role created.');
       rolesQuery.refetch();
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to create role.');
     }
   };
 
@@ -129,8 +134,9 @@ export function AdminSettingsPage() {
       });
       setSelectedRole(updated);
       rolesQuery.refetch();
+      toast.success(`Permissions updated for role "${role.name}".`);
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to update role permissions.');
     }
   };
 
@@ -143,7 +149,6 @@ export function AdminSettingsPage() {
       variant: 'primary',
     });
     if (!ok) return;
-    setFeedback('');
     try {
       await apiRequest(`/workflows/users/${routeUserId}/route`, {
         method: 'PUT',
@@ -156,9 +161,9 @@ export function AdminSettingsPage() {
           })),
         },
       });
-      setFeedback('Custom per-user approval order saved!');
+      toast.success('Custom per-user approval order saved.');
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to save approval order.');
     }
   };
 
@@ -171,7 +176,6 @@ export function AdminSettingsPage() {
       variant: 'primary',
     });
     if (!ok) return;
-    setFeedback('');
     try {
       const body = { code: masterForm.code, name: masterForm.name };
       if (masterResource === 'sites') body.region = masterForm.extra || 'Indonesia';
@@ -186,10 +190,10 @@ export function AdminSettingsPage() {
       }
       await apiRequest(`/masters/${masterResource}`, { method: 'POST', body });
       setMasterForm({ code: '', name: '', extra: '', lat: '0', lon: '0' });
-      setFeedback(`Added item to ${masterResource}.`);
+      toast.success(`Added item to ${masterResource}.`);
       masterQuery.refetch();
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to add master record.');
     }
   };
 
@@ -209,12 +213,6 @@ export function AdminSettingsPage() {
           Dynamic Master Data
         </Button>
       </Surface>
-
-      {feedback && (
-        <div className="bg-sky-soft text-brand px-4 py-3 text-[14px] font-bold">
-          {feedback}
-        </div>
-      )}
 
       {/* TAB 0: EMPLOYEE MASTER DATA */}
       {tab === 'employees' && <EmployeesManagerOrganism onUsersChanged={refreshUsersList} />}

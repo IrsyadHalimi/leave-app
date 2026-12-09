@@ -23,12 +23,14 @@ import { FormField, SearchableSelect, StatCard } from '../components/molecules';
 import { ActiveLeavesMapOrganism } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { formatCurrency } from '../utils/format';
 
 export function DashboardPage({ onNavigate }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
+  const toast = useToast();
   const [filters, setFilters] = usePersistedState('dashboard_filters', {
     site_id: '',
     department_id: '',
@@ -39,7 +41,6 @@ export function DashboardPage({ onNavigate }) {
   const [departments, setDepartments] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [reminderNotice, setReminderNotice] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -50,20 +51,21 @@ export function DashboardPage({ onNavigate }) {
         setSites((s.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
         setDepartments((d.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
       })
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load dashboard filters.'));
+  }, [toast]);
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     try {
       const data = await apiRequest('/analytics/overview', { params: filters });
       setAnalytics(data);
-    } catch {
+    } catch (err) {
       setAnalytics(null);
+      toast.error(err.message || 'Failed to load analytics data.');
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, toast]);
 
   useEffect(() => {
     loadAnalytics();
@@ -77,12 +79,11 @@ export function DashboardPage({ onNavigate }) {
       variant: 'sky',
     });
     if (!ok) return;
-    setReminderNotice('');
     try {
       const res = await apiRequest('/reminders/run', { method: 'POST' });
-      setReminderNotice(res.message);
+      toast.success(res.message || 'Reminder check completed.');
     } catch (err) {
-      setReminderNotice(err.message);
+      toast.error(err.message || 'Failed to run reminder check.');
     }
   };
 
@@ -332,11 +333,6 @@ export function DashboardPage({ onNavigate }) {
             <Text size="md" tone="secondary">
               Evaluates active H-X rules for unbooked flight tickets and upcoming return-to-site confirmations.
             </Text>
-            {reminderNotice && (
-              <div className="bg-sky-tint p-3 text-[12px] font-bold text-brand">
-                {reminderNotice}
-              </div>
-            )}
           </div>
 
           <div className="flex flex-col gap-2.5">

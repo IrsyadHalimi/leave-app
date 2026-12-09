@@ -4,17 +4,24 @@ import { Badge, Button, Heading, Icon, ListCardsSkeleton, Surface, Text } from '
 import { Pagination } from '../components/molecules';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 
 export function NotificationsPage({ onUnreadChanged }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
+  const toast = useToast();
   const notifQuery = usePaginatedQuery('/notifications', { pageSize: 10 });
 
   const markRead = async (id) => {
-    await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
-    notifQuery.refetch();
-    onUnreadChanged?.();
+    try {
+      await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+      notifQuery.refetch();
+      onUnreadChanged?.();
+      toast.success('Notification marked as read.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to mark notification as read.');
+    }
   };
 
   const triggerEngine = async () => {
@@ -25,9 +32,14 @@ export function NotificationsPage({ onUnreadChanged }) {
       variant: 'sky',
     });
     if (!ok) return;
-    await apiRequest('/reminders/run', { method: 'POST' });
-    notifQuery.refetch();
-    onUnreadChanged?.();
+    try {
+      const res = await apiRequest('/reminders/run', { method: 'POST' });
+      notifQuery.refetch();
+      onUnreadChanged?.();
+      toast.success(res?.message || 'Reminder engine completed.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to run reminder engine.');
+    }
   };
 
   return (

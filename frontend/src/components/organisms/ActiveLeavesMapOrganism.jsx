@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, MapPin, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
+import { toast } from '../../context/ToastContext';
 import { Badge, Button, Heading, Icon, ListCardsSkeleton, Surface, Text } from '../atoms';
 
 const URGENCY_STYLES = {
@@ -111,8 +112,9 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
         },
       });
       setData(res);
-    } catch {
+    } catch (err) {
       setData({ summary: { CRITICAL: 0, SOON: 0, SAFE: 0 }, total_active: 0, items: [] });
+      toast.error(err.message || 'Failed to load active leaves map.');
     } finally {
       setLoading(false);
     }

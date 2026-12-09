@@ -20,6 +20,7 @@ import {
 } from '../molecules';
 import { DataTable } from './AdminOrganisms';
 import { useConfirm } from '../../context/ConfirmContext';
+import { useToast } from '../../context/ToastContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
 import { usePersistedState } from '../../hooks/usePersistedState';
@@ -46,6 +47,7 @@ const EMPTY_FORM = {
  */
 export function EmployeesManagerOrganism({ onUsersChanged }) {
   const confirm = useConfirm();
+  const toast = useToast();
   const [search, setSearch] = usePersistedState('emp_search', '');
   const [siteFilter, setSiteFilter] = usePersistedState('emp_site', '');
   const [deptFilter, setDeptFilter] = usePersistedState('emp_dept', '');
@@ -55,7 +57,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
   const [editingUser, setEditingUser] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   // Quick Change Password Panel
   const [passwordTarget, setPasswordTarget] = useState(null);
@@ -91,8 +92,8 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
           roles: (rl.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })),
         });
       })
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load employee master data.'));
+  }, [toast]);
 
   const queryParams = useMemo(
     () => ({
@@ -110,7 +111,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
     setEditingUser(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
-    setFeedback({ type: '', text: '' });
   };
 
   const openEdit = (row) => {
@@ -131,7 +131,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
       is_active: row.is_active,
     });
     setShowForm(true);
-    setFeedback({ type: '', text: '' });
   };
 
   const openChangePassword = (row) => {
@@ -139,22 +138,20 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
     setEditingUser(null);
     setPasswordTarget(row);
     setPasswordForm({ password: '', confirm_password: '' });
-    setFeedback({ type: '', text: '' });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
-    setFeedback({ type: '', text: '' });
 
     const isEdit = Boolean(editingUser);
     const trimmedPassword = form.password.trim();
     if (!isEdit && trimmedPassword.length < 6) {
-      setFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
+      toast.warning('Password must be at least 6 characters.');
       return;
     }
     if (isEdit && trimmedPassword && trimmedPassword.length < 6) {
-      setFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
+      toast.warning('New password must be at least 6 characters.');
       return;
     }
 
@@ -200,10 +197,9 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             })),
           },
         });
-        setFeedback({
-          type: 'success',
-          text: `Employee ${form.full_name} updated${trimmedPassword ? ' (password changed)' : ''}.`,
-        });
+        toast.success(
+          `Employee ${form.full_name} updated${trimmedPassword ? ' (password changed)' : ''}.`
+        );
       } else {
         await apiRequest('/users', {
           method: 'POST',
@@ -221,14 +217,14 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             role_ids: form.role_ids,
           },
         });
-        setFeedback({ type: 'success', text: `Employee ${form.full_name} created.` });
+        toast.success(`Employee ${form.full_name} created.`);
       }
       setShowForm(false);
       setEditingUser(null);
       usersQuery.refetch();
       onUsersChanged?.();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || (isEdit ? 'Failed to update employee.' : 'Failed to create employee.'));
     } finally {
       setSubmitting(false);
     }
@@ -237,16 +233,15 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
   const handleChangePasswordSubmit = async (e) => {
     e.preventDefault();
     if (!passwordTarget || savingPassword) return;
-    setFeedback({ type: '', text: '' });
 
     const pwd = passwordForm.password.trim();
     const confirmPwd = passwordForm.confirm_password.trim();
     if (pwd.length < 6) {
-      setFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
+      toast.warning('New password must be at least 6 characters.');
       return;
     }
     if (pwd !== confirmPwd) {
-      setFeedback({ type: 'error', text: 'Password confirmation does not match.' });
+      toast.warning('Password confirmation does not match.');
       return;
     }
 
@@ -264,11 +259,11 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
         method: 'PUT',
         body: { password: pwd },
       });
-      setFeedback({ type: 'success', text: `Password updated for ${passwordTarget.full_name}.` });
+      toast.success(`Password updated for ${passwordTarget.full_name}.`);
       setPasswordTarget(null);
       setPasswordForm({ password: '', confirm_password: '' });
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message || 'Failed to update password' });
+      toast.error(err.message || 'Failed to update password.');
     } finally {
       setSavingPassword(false);
     }
@@ -288,14 +283,11 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
         method: 'PUT',
         body: { is_active: nextActive },
       });
-      setFeedback({
-        type: 'success',
-        text: `Employee ${row.full_name} is now ${nextActive ? 'Active' : 'Inactive'}.`,
-      });
+      toast.success(`Employee ${row.full_name} is now ${nextActive ? 'Active' : 'Inactive'}.`);
       usersQuery.refetch();
       onUsersChanged?.();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || 'Failed to update employee status.');
     }
   };
 
@@ -445,16 +437,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
           {showForm ? 'Close Form' : 'Add Employee'}
         </Button>
       </Surface>
-
-      {feedback.text && (
-        <div
-          className={`px-4 py-3 text-[14px] font-bold ${
-            feedback.type === 'error' ? 'bg-danger-soft text-danger' : 'bg-sky-soft text-brand'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
 
       {/* Create / Edit Employee Form */}
       {showForm && (

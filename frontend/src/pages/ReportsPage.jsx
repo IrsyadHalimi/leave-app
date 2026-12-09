@@ -28,6 +28,7 @@ import {
   StatCard,
 } from '../components/molecules';
 import { DataTable } from '../components/organisms';
+import { useToast } from '../context/ToastContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -72,6 +73,7 @@ const EMPTY_FILTERS = {
 };
 
 export function ReportsPage() {
+  const toast = useToast();
   const [filters, setFilters] = usePersistedState('reports_filters', EMPTY_FILTERS);
   const [groupTab, setGroupTab] = usePersistedState('reports_group_tab', 'by_month');
   const debouncedSearch = useDebounce(filters.search, 300);
@@ -84,7 +86,6 @@ export function ReportsPage() {
   const [summaryLoading, setSummaryLoading] = useState(true);
   const [selectedTx, setSelectedTx] = useState(null);
   const [exporting, setExporting] = useState(false);
-  const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     Promise.all([
@@ -97,8 +98,8 @@ export function ReportsPage() {
         setDepartments((d.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
         setLeaveTypes((lt.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
       })
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load report filters.'));
+  }, [toast]);
 
   const queryParams = useMemo(
     () => ({
@@ -124,12 +125,13 @@ export function ReportsPage() {
     try {
       const data = await apiRequest('/reports/summary', { params: queryParams });
       setSummary(data);
-    } catch {
+    } catch (err) {
       setSummary(null);
+      toast.error(err.message || 'Failed to load report summary.');
     } finally {
       setSummaryLoading(false);
     }
-  }, [queryParams]);
+  }, [queryParams, toast]);
 
   useEffect(() => {
     loadSummary();
@@ -153,15 +155,15 @@ export function ReportsPage() {
   const handleExportCsv = async () => {
     if (exporting) return;
     setExporting(true);
-    setFeedback('');
     try {
       const suffix = filters.month || 'all';
       await apiDownload('/reports/export', {
         params: queryParams,
         filename: `leave-report-${suffix}.csv`,
       });
+      toast.success('Leave report CSV downloaded.');
     } catch (err) {
-      setFeedback(err.message);
+      toast.error(err.message || 'Failed to export report.');
     } finally {
       setExporting(false);
     }
@@ -350,12 +352,6 @@ export function ReportsPage() {
           </div>
         </div>
       </Surface>
-
-      {feedback && (
-        <div className="bg-danger-soft text-danger px-4 py-3 text-[14px] font-bold">
-          {feedback}
-        </div>
-      )}
 
       {/* 4 Clean & Concise Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">

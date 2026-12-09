@@ -3,6 +3,79 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api
 const ACCESS_KEY = 'leave_app_access_token';
 const REFRESH_KEY = 'leave_app_refresh_token';
 
+const STATUS_MESSAGES = {
+  400: 'Invalid request. Please check your input and try again.',
+  401: 'Your session has expired. Please sign in again.',
+  403: 'You do not have permission to perform this action.',
+  404: 'The requested record was not found.',
+  409: 'This action conflicts with existing data. Please review and try again.',
+  413: 'The uploaded file is too large.',
+  422: 'Some fields have invalid values. Please check your input.',
+  429: 'Too many requests. Please wait a moment and try again.',
+  500: 'A server error occurred. Please try again later.',
+  502: 'The server is temporarily unavailable. Please try again in a moment.',
+  503: 'The server is temporarily unavailable. Please try again in a moment.',
+  504: 'The server took too long to respond. Please try again.',
+};
+
+function formatFieldName(loc) {
+  if (!Array.isArray(loc)) return '';
+  const parts = loc.filter((p) => !['body', 'query', 'path'].includes(p));
+  if (!parts.length) return '';
+  return parts
+    .map((p) =>
+      String(p)
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    )
+    .join(' > ');
+}
+
+export function extractApiError(data, status) {
+  if (data) {
+    if (typeof data.detail === 'string' && data.detail.trim()) {
+      return data.detail.trim();
+    }
+    if (Array.isArray(data.detail) && data.detail.length > 0) {
+      const messages = data.detail
+        .map((item) => {
+          const msg = String(item?.msg || 'Invalid value').replace(/^Value error,\s*/i, '');
+          const field = formatFieldName(item?.loc);
+          return field ? `${field}: ${msg}` : msg;
+        })
+        .filter(Boolean);
+      if (messages.length > 0) return messages.join('; ');
+    }
+    if (typeof data.message === 'string' && data.message.trim()) {
+      return data.message.trim();
+    }
+  }
+  return STATUS_MESSAGES[status] || `Request failed (HTTP ${status || 'Unknown'}).`;
+}
+
+async function safeFetch(url, options) {
+  try {
+    return await fetch(url, options);
+  } catch {
+    const err = new Error(
+      'Unable to connect to the server. Please check your connection or make sure the backend is running.'
+    );
+    err.status = 0;
+    err.isNetworkError = true;
+    throw err;
+  }
+}
+
+async function safeReadJson(res) {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) return null;
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 export const tokenStorage = {
   getAccess: () => localStorage.getItem(ACCESS_KEY),
   getRefresh: () => localStorage.getItem(REFRESH_KEY),
@@ -33,10 +106,15 @@ async function refreshAccessToken() {
           tokenStorage.clear();
           return null;
         }
-        const data = await res.json();
+        const data = await safeReadJson(res);
+        if (!data?.access_token) {
+          tokenStorage.clear();
+          return null;
+        }
         tokenStorage.setTokens(data.access_token, data.refresh_token);
         return data.access_token;
       })
+      .catch(() => null)
       .finally(() => {
         refreshPromise = null;
       });
@@ -63,7 +141,7 @@ export async function apiRequest(path, { method = 'GET', body, params, auth = tr
     if (auth && token) {
       headers.Authorization = `Bearer ${token}`;
     }
-    return fetch(url, {
+    return safeFetch(url, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -79,13 +157,12 @@ export async function apiRequest(path, { method = 'GET', body, params, auth = tr
     }
   }
 
-  const contentType = res.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await res.json() : null;
+  const data = await safeReadJson(res);
 
   if (!res.ok) {
-    const detail = data?.detail || `Request failed (${res.status})`;
-    const err = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    const err = new Error(extractApiError(data, res.status));
     err.status = res.status;
+    err.errors = data?.errors || null;
     throw err;
   }
 
@@ -98,7 +175,7 @@ export async function apiDownload(path, { params, filename = 'export.csv' } = {}
   const doFetch = async (token) => {
     const headers = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    return fetch(url, { method: 'GET', headers });
+    return safeFetch(url, { method: 'GET', headers });
   };
 
   let res = await doFetch(tokenStorage.getAccess());
@@ -107,7 +184,10 @@ export async function apiDownload(path, { params, filename = 'export.csv' } = {}
     if (newAccess) res = await doFetch(newAccess);
   }
   if (!res.ok) {
-    throw new Error(`Export failed (${res.status})`);
+    const data = await safeReadJson(res);
+    const err = new Error(extractApiError(data, res.status));
+    err.status = res.status;
+    throw err;
   }
 
   const blob = await res.blob();

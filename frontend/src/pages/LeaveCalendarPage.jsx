@@ -10,6 +10,7 @@ import {
 import { apiRequest } from '../api/client';
 import { Badge, Button, Heading, Icon, Skeleton, Surface, Text } from '../components/atoms';
 import { FormField, SearchableSelect } from '../components/molecules';
+import { useToast } from '../context/ToastContext';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { getStatusBadgeVariant } from '../utils/format';
 
@@ -44,6 +45,7 @@ function buildCalendarCells(year, month) {
 }
 
 export function LeaveCalendarPage() {
+  const toast = useToast();
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
 
@@ -67,8 +69,8 @@ export function LeaveCalendarPage() {
         setSites((s.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
         setDepartments((d.items || []).map((i) => ({ value: i.id, label: i.name, description: i.code })));
       })
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load calendar filters.'));
+  }, [toast]);
 
   const loadCalendar = useCallback(async () => {
     setLoading(true);
@@ -82,12 +84,13 @@ export function LeaveCalendarPage() {
         },
       });
       setDaysMap(res.days || {});
-    } catch {
+    } catch (err) {
       setDaysMap({});
+      toast.error(err.message || 'Failed to load leave calendar events.');
     } finally {
       setLoading(false);
     }
-  }, [year, month, siteId, departmentId]);
+  }, [year, month, siteId, departmentId, toast]);
 
   useEffect(() => {
     loadCalendar();

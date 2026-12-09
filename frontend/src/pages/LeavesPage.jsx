@@ -23,6 +23,7 @@ import {
 import { DataTable } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { useToast } from '../context/ToastContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 import { usePersistedState } from '../hooks/usePersistedState';
@@ -46,6 +47,7 @@ function addDays(dateStr, days) {
 export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
   const { user, hasPermission } = useAuth();
   const confirm = useConfirm();
+  const toast = useToast();
 
   const canApprove = hasPermission('leave:approve');
   const canViewAll = hasPermission('leave:view_all') || hasPermission('analytics:view');
@@ -72,7 +74,6 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedLeave, setSelectedLeave] = useState(null);
   const [actionNote, setActionNote] = useState('');
-  const [feedback, setFeedback] = useState({ type: '', text: '' });
   const [submitting, setSubmitting] = useState(false);
 
   // Extend Leave state
@@ -118,8 +119,8 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
         setRawUsers(items);
         setUsers(items.map((u) => ({ value: u.id, label: u.full_name, description: u.employee_code })));
       })
-      .catch(() => {});
-  }, []);
+      .catch((err) => toast.error(err.message || 'Failed to load leave form options.'));
+  }, [toast]);
 
   const handleSelectTargetEmployee = (empId) => {
     const found = rawUsers.find((u) => u.id === empId);
@@ -170,26 +171,25 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
   const handleCreateLeave = async (e) => {
     e.preventDefault();
     if (submitting) return;
-    setFeedback({ type: '', text: '' });
 
     if (!form.leave_type_id) {
-      setFeedback({ type: 'error', text: 'Please select a Leave Type.' });
+      toast.warning('Please select a Leave Type.');
       return;
     }
     if (!form.start_date || !form.end_date) {
-      setFeedback({ type: 'error', text: 'Start date and end date are required.' });
+      toast.warning('Start date and end date are required.');
       return;
     }
     if (form.end_date < form.start_date) {
-      setFeedback({ type: 'error', text: 'End date cannot be earlier than start date.' });
+      toast.warning('End date cannot be earlier than start date.');
       return;
     }
     if (form.return_to_site_date && form.return_to_site_date < form.end_date) {
-      setFeedback({ type: 'error', text: 'Return to site date cannot be before end date.' });
+      toast.warning('Return to site date cannot be before end date.');
       return;
     }
     if (form.origin_location_id && form.origin_location_id === form.destination_location_id) {
-      setFeedback({ type: 'error', text: 'Origin and destination airports cannot be the same.' });
+      toast.warning('Origin and destination airports cannot be the same.');
       return;
     }
 
@@ -237,10 +237,10 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
         },
       });
       setShowCreate(false);
-      setFeedback({ type: 'success', text: 'Leave request submitted and dynamic approval route snapshotted.' });
+      toast.success('Leave request submitted and dynamic approval route snapshotted.');
       leavesQuery.refetch();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || 'Failed to submit leave request.');
     } finally {
       setSubmitting(false);
     }
@@ -260,7 +260,6 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
       variant: labels.variant,
     });
     if (!ok) return;
-    setFeedback({ type: '', text: '' });
     setSubmitting(true);
     try {
       const updated = await apiRequest(`/leaves/${selectedLeave.id}/${action}`, {
@@ -269,10 +268,10 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
       });
       setSelectedLeave(updated);
       setActionNote('');
-      setFeedback({ type: 'success', text: `Leave ${updated.request_number} updated (${updated.status}).` });
+      toast.success(`Leave ${updated.request_number} updated (${updated.status}).`);
       leavesQuery.refetch();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || 'Failed to submit decision.');
     } finally {
       setSubmitting(false);
     }
@@ -301,7 +300,6 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
       variant: 'sky',
     });
     if (!ok) return;
-    setFeedback({ type: '', text: '' });
     setSubmitting(true);
     try {
       const updated = await apiRequest(`/leaves/${selectedLeave.id}/extensions`, {
@@ -316,10 +314,10 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
       setSelectedLeave(updated);
       setShowExtend(false);
       setExtendForm({ new_end_date: '', new_return_date: '', extra_days: '1', reason: '' });
-      setFeedback({ type: 'success', text: 'Leave extension request submitted.' });
+      toast.success('Leave extension request submitted.');
       leavesQuery.refetch();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || 'Failed to submit leave extension.');
     } finally {
       setSubmitting(false);
     }
@@ -342,10 +340,10 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
       });
       setSelectedLeave(updated);
       setActionNote('');
-      setFeedback({ type: 'success', text: `Leave extension ${decision.toLowerCase()}.` });
+      toast.success(`Leave extension ${decision.toLowerCase()}.`);
       leavesQuery.refetch();
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message });
+      toast.error(err.message || 'Failed to update leave extension.');
     } finally {
       setSubmitting(false);
     }
@@ -442,16 +440,6 @@ export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
           )}
         </div>
       </Surface>
-
-      {feedback.text && (
-        <div
-          className={`px-4 py-3 text-[14px] font-bold ${
-            feedback.type === 'error' ? 'bg-danger-soft text-danger' : 'bg-sky-soft text-brand'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
 
       {/* Create Leave Form */}
       {showCreate && (

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../api/client';
+import { toast } from '../context/ToastContext';
 
 /**
  * DRY Paginated Data Fetching Hook
@@ -34,7 +35,9 @@ export function usePaginatedQuery(path, { params = {}, pageSize = 10, enabled = 
       }
     } catch (err) {
       if (reqId === reqCounter.current) {
-        setError(err.message || 'Failed to load data');
+        const msg = err.message || 'Failed to load data.';
+        setError(msg);
+        toast.error(msg);
       }
     } finally {
       if (reqId === reqCounter.current) {
