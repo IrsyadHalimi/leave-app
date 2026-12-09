@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Eye, MapPin, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
-import { Badge, Button, Heading, Icon, Surface, Text } from '../atoms';
+import { Badge, Button, Heading, Icon, ListCardsSkeleton, Surface, Text } from '../atoms';
 
 const URGENCY_STYLES = {
   CRITICAL: {
@@ -283,7 +283,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
                     fill="#FFFFFF"
                     fontSize="11"
                     fontWeight="700"
-                    fontFamily="Arial, Helvetica, sans-serif"
+                    fontFamily="'DM Sans Variable', 'DM Sans', sans-serif"
                   >
                     {m.employees.length}
                   </text>
@@ -295,7 +295,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
                     fill="#0F172A"
                     fontSize="10"
                     fontWeight="700"
-                    fontFamily="Arial, Helvetica, sans-serif"
+                    fontFamily="'DM Sans Variable', 'DM Sans', sans-serif"
                   >
                     {m.poh_code}
                   </text>
@@ -329,7 +329,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
         </div>
 
         {/* Right 1/3: Side Detail Panel */}
-        <div className="flex flex-col gap-3 min-w-0 max-h-[420px] overflow-y-auto">
+        <div className="flex flex-col gap-3 min-w-0 max-h-[420px] overflow-y-auto scrollbar-compact">
           <div className="flex items-center justify-between gap-2">
             <div>
               <Text as="div" size="sm" weight="bold" tone="secondary" className="uppercase">
@@ -356,9 +356,7 @@ export function ActiveLeavesMapOrganism({ filters = {} }) {
           </div>
 
           {loading ? (
-            <Text size="sm" tone="muted" className="py-8 text-center">
-              Loading map data...
-            </Text>
+            <ListCardsSkeleton count={3} />
           ) : visibleEmployees.length === 0 ? (
             <Text size="sm" tone="muted" className="py-8 text-center">
               No employees currently on leave for this filter.

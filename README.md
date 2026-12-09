@@ -2,7 +2,7 @@
 
 Full-stack web application untuk manajemen cuti roster karyawan perusahaan tambang berbasis:
 - **Backend**: Python **FastAPI** + SQLAlchemy 2.0 + **PostgreSQL** + JWT Auth (Access + Refresh Token rotation) + Dynamic RBAC + APScheduler Reminder Engine.
-- **Frontend**: **React + Vite + Tailwind CSS v4** dengan **Clarity Grid Atomic Design** (Arial 4 ukuran, `border: 0`, `border-radius: 0`, shadow-only, ikon tunggal `lucide-react`, `NumberInput` text-mode auto-`0`, `DateInput` 1 ikon klik penuh).
+- **Frontend**: **React + Vite + Tailwind CSS v4** dengan **Clarity Grid Atomic Design** (DM Sans 4 ukuran, `border: 0`, `border-radius: 0`, shadow-only, ikon tunggal `lucide-react`, `NumberInput` text-mode auto-`0`, `DateInput` 1 ikon klik penuh).
 
 ## Fitur Utama (Zero Hardcoding)
 - **Dynamic RBAC & Permission Authorization**: Role (`HRD`, `Atasan`, `PM`, `GM`, dll.) dapat ditambah/diubah dinamis beserta matriks permission-nya (`leave:create`, `leave:approve`, `ticket:manage`, `analytics:view`, `workflow:manage`, `rbac:manage`, `master:manage`).

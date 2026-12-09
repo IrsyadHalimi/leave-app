@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest, tokenStorage } from '../api/client';
+import { clearPersistedAppState } from '../hooks/usePersistedState';
 
 const AuthContext = createContext(null);
 
@@ -54,6 +55,7 @@ export function AuthProvider({ children }) {
       // Ignore network errors during logout
     } finally {
       tokenStorage.clear();
+      clearPersistedAppState();
       setUser(null);
     }
   }, []);

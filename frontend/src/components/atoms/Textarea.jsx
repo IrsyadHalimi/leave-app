@@ -23,7 +23,7 @@ export function Textarea({
       placeholder={placeholder}
       disabled={disabled}
       className={cn(
-        'w-full bg-canvas px-3.5 py-2.5 text-[14px] text-ink placeholder:text-ink-muted shadow-inset resize-y transition-shadow duration-150',
+        'w-full bg-canvas px-3.5 py-2.5 text-[14px] text-ink placeholder:text-ink-muted shadow-inset resize-y transition-shadow duration-150 scrollbar-compact',
         error ? 'focus-shadow-error' : 'focus-shadow',
         disabled && 'opacity-60 cursor-not-allowed',
         className

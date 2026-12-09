@@ -8,8 +8,9 @@ import {
   X,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { Badge, Button, Heading, Icon, Surface, Text } from '../components/atoms';
+import { Badge, Button, Heading, Icon, Skeleton, Surface, Text } from '../components/atoms';
 import { FormField, SearchableSelect } from '../components/molecules';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { getStatusBadgeVariant } from '../utils/format';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -46,10 +47,10 @@ export function LeaveCalendarPage() {
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
 
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth() + 1);
-  const [siteId, setSiteId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
+  const [year, setYear] = usePersistedState('calendar_year', today.getFullYear(), 'year');
+  const [month, setMonth] = usePersistedState('calendar_month', today.getMonth() + 1, 'month');
+  const [siteId, setSiteId] = usePersistedState('calendar_site', '');
+  const [departmentId, setDepartmentId] = usePersistedState('calendar_dept', '');
 
   const [sites, setSites] = useState([]);
   const [departments, setDepartments] = useState([]);
@@ -182,7 +183,7 @@ export function LeaveCalendarPage() {
       {/* Calendar Grid + Side Detail Panel */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 relative z-10">
         <Surface elevation="sm" className="xl:col-span-2 p-4 sm:p-5 min-w-0">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto scrollbar-compact">
             <div className="min-w-[620px]">
               {/* Weekday Header */}
               <div className="grid grid-cols-7 gap-2 mb-2">
@@ -197,6 +198,13 @@ export function LeaveCalendarPage() {
               </div>
 
               {/* Day Cells (Anti-Overlap: Compact Count Nodes + View Details Button) */}
+              {loading ? (
+                <div className="grid grid-cols-7 gap-2">
+                  {Array.from({ length: 35 }).map((_, i) => (
+                    <Skeleton key={`cal-sk-${i}`} className="min-h-[108px] w-full" />
+                  ))}
+                </div>
+              ) : (
               <div className="grid grid-cols-7 gap-2">
                 {cells.map((cell) => {
                   if (cell.empty) {
@@ -275,14 +283,9 @@ export function LeaveCalendarPage() {
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
-
-          {loading && (
-            <Text size="sm" tone="muted" className="mt-3 text-center">
-              Loading calendar schedule...
-            </Text>
-          )}
         </Surface>
 
         {/* Right Side Detail Panel */}

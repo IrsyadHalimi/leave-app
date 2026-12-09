@@ -32,7 +32,7 @@ export function Button({
       type={type}
       disabled={disabled}
       className={cn(
-        'inline-flex items-center justify-center gap-2 font-bold transition-colors duration-150 cursor-pointer select-none focus-shadow',
+        'inline-flex items-center justify-center gap-2 font-semibold tracking-[-0.005em] transition-colors duration-150 cursor-pointer select-none focus-shadow',
         BUTTON_VARIANTS[variant],
         BUTTON_SIZES[size],
         fullWidth && 'w-full',

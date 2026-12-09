@@ -509,3 +509,50 @@ def test_unlimited_text_poh_map_and_leave_extension_consistency(client: TestClie
     )
     assert admin_ob.status_code == 201, admin_ob.text
     assert admin_ob.json()["user_id"] == fajar["id"]
+
+
+# ==================== 7. LEAVE REPORTS SUMMARY, CLASSIFICATIONS & CSV EXPORT ====================
+
+def test_leave_reports_summary_transactions_scoping_and_csv(client: TestClient):
+    admin = _auth_header(_login(client, "admin@mining.co.id"))
+    emp = _auth_header(_login(client, "karyawan@mining.co.id"))
+    me_emp = client.get("/api/v1/auth/me", headers=emp).json()
+
+    # 1. Admin summary returns totals + all 5 classifications consistent with transactions
+    sum_res = client.get("/api/v1/reports/summary", headers=admin)
+    assert sum_res.status_code == 200, sum_res.text
+    summary = sum_res.json()
+    assert summary["totals"]["total_requests"] >= 4
+    assert summary["totals"]["total_days"] > 0
+    for key in ("by_month", "by_department", "by_site", "by_leave_type", "by_status"):
+        groups = summary["classifications"][key]
+        assert len(groups) >= 1
+        assert sum(g["requests"] for g in groups) == summary["totals"]["total_requests"]
+        assert sum(g["total_days"] for g in groups) == summary["totals"]["total_days"]
+
+    # 2. Month & Department filtering consistency
+    first_month = summary["available_months"][0]
+    m_sum = client.get("/api/v1/reports/summary", headers=admin, params={"month": first_month})
+    assert m_sum.status_code == 200
+    m_tx = client.get("/api/v1/reports/transactions", headers=admin, params={"month": first_month, "page_size": 50})
+    assert m_tx.status_code == 200
+    assert m_tx.json()["total"] == m_sum.json()["totals"]["total_requests"]
+    assert all(item["month"] == first_month for item in m_tx.json()["items"])
+
+    # Invalid month format -> 400
+    bad_m = client.get("/api/v1/reports/summary", headers=admin, params={"month": "2026-99"})
+    assert bad_m.status_code == 400
+
+    # 3. Employee scope isolation: employee only sees their own leave transactions
+    emp_tx = client.get("/api/v1/reports/transactions", headers=emp, params={"page_size": 50})
+    assert emp_tx.status_code == 200
+    assert emp_tx.json()["total"] >= 1
+    assert all(item["employee_id"] == me_emp["id"] for item in emp_tx.json()["items"])
+    assert emp_tx.json()["total"] < summary["totals"]["total_requests"]
+
+    # 4. CSV export returns valid UTF-8 CSV with header & rows
+    csv_res = client.get("/api/v1/reports/export", headers=admin, params={"month": first_month})
+    assert csv_res.status_code == 200
+    assert "text/csv" in csv_res.headers["content-type"]
+    assert "Request #,Month,Employee Code" in csv_res.text
+

@@ -4,7 +4,7 @@ Template reusable berbasis **Template 01 (Clarity Grid)** dengan **React + Vite 
 
 ## Prinsip Desain (Single Source of Truth)
 Seluruh token warna, shadow, dan skala teks diatur di `src/index.css` (`@theme`):
-- **Font**: Hanya `Arial, Helvetica, sans-serif`.
+- **Font**: `DM Sans` (Variable dengan *optical sizing*, di-bundle lokal via `@fontsource-variable/dm-sans`).
 - **Skala Teks Ketat (4 ukuran)**: `32px` (`xl`), `20px` (`lg`), `14px` (`md`), `12px` (`sm`).
 - **Tanpa Border & Tanpa Rounded**: `border: 0` dan `border-radius: 0` di seluruh elemen; pemisahan menggunakan elevasi `box-shadow` dan kontras latar.
 - **Warna**: Dominan putih (`#FFFFFF`, `#F4F8FC`), biru langit (`#E0F2FE`, `#38BDF8`, `#0EA5E9`), dan aksen biru (`#1D4ED8`).

@@ -139,7 +139,7 @@ export function FeatureGrid({
     <section>
       <div className="flex flex-wrap items-end justify-between gap-2 mb-5">
         <div className="min-w-0">
-          <Text as="div" size="sm" weight="bold" tone="sky" className="uppercase tracking-[0.4px]">
+          <Text as="div" size="sm" weight="semibold" tone="sky" className="uppercase tracking-[0.05em]">
             {eyebrow}
           </Text>
           <Heading as="h2" size="lg" className="mt-1">
@@ -175,7 +175,7 @@ export function MetricsCtaBand({ stats = [], cta }) {
       <Surface elevation="sm" className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 min-w-0">
         {stats.map((stat) => (
           <div key={stat.label} className="bg-sky-tint px-4 py-5 text-center min-w-0">
-            <Heading as="div" size="xl" tone={stat.tone || 'brand'} className="truncate">
+            <Heading as="div" size="xl" tone={stat.tone || 'brand'} className="truncate tabular-nums">
               {stat.value}
             </Heading>
             <Text size="sm" tone="secondary" className="mt-1">

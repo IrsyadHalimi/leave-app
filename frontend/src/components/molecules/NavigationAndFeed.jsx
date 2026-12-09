@@ -9,6 +9,7 @@ export function NavItem({
   icon,
   active = false,
   badge,
+  showDot = false,
   onClick,
   className,
 }) {
@@ -19,8 +20,8 @@ export function NavItem({
       className={cn(
         'w-full h-10 px-3 flex items-center justify-between gap-3 text-[14px] cursor-pointer transition-colors duration-150 focus-shadow',
         active
-          ? 'bg-sky-soft text-brand font-bold shadow-active-bar'
-          : 'text-ink-secondary hover:bg-sky-tint hover:text-brand',
+          ? 'bg-sky-soft text-brand font-semibold shadow-active-bar'
+          : 'font-medium text-ink-secondary hover:bg-sky-tint hover:text-brand',
         className
       )}
     >
@@ -28,11 +29,14 @@ export function NavItem({
         {icon && <Icon as={icon} size="sm" />}
         <span className="truncate">{label}</span>
       </span>
-      {badge !== undefined && (
-        <span className="bg-sky-soft text-brand px-1.5 py-0.5 text-[12px] font-bold">
-          {badge}
-        </span>
-      )}
+      <span className="flex items-center gap-1.5 shrink-0">
+        {showDot && <span aria-hidden="true" className="w-2 h-2 bg-danger block" />}
+        {badge !== undefined && (
+          <span className="bg-sky-soft text-brand px-1.5 py-0.5 text-[12px] font-semibold tabular-nums">
+            {badge}
+          </span>
+        )}
+      </span>
     </button>
   );
 }
@@ -45,7 +49,7 @@ export function UserProfileCard({ initials, name, role, className }) {
     <div className={cn('bg-canvas p-3 flex items-center gap-3 shadow-xs', className)}>
       <Avatar initials={initials} size="md" tone="brand" />
       <div className="min-w-0">
-        <Text as="div" size="md" weight="bold" tone="primary" className="truncate">
+        <Text as="div" size="md" weight="semibold" tone="primary" className="truncate">
           {name}
         </Text>
         <Text as="div" size="sm" tone="muted" className="truncate">
@@ -66,7 +70,7 @@ export function ActivityItem({ icon, title, description, time, className }) {
         <Icon as={icon} size="sm" />
       </div>
       <div className="min-w-0">
-        <Text as="div" size="md" weight="bold" tone="primary">
+        <Text as="div" size="md" weight="semibold" tone="primary">
           {title}
         </Text>
         <Text as="div" size="sm" tone="secondary">
@@ -107,7 +111,7 @@ export function Pagination({
             type="button"
             onClick={() => onPageChange?.(p)}
             className={cn(
-              'w-8 h-8 flex items-center justify-center text-[12px] font-bold cursor-pointer transition-colors focus-shadow',
+              'w-8 h-8 flex items-center justify-center text-[12px] font-semibold tabular-nums cursor-pointer transition-colors focus-shadow',
               p === currentPage
                 ? 'bg-brand text-surface shadow-xs'
                 : 'bg-canvas text-ink shadow-xs hover:bg-sky-soft hover:text-brand'

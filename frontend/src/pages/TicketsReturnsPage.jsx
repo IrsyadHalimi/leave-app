@@ -23,15 +23,23 @@ import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { formatCurrency, getStatusBadgeVariant } from '../utils/format';
 
-export function TicketsReturnsPage() {
+export function TicketsReturnsPage({ initialSearch = '', searchNonce = 0 }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
-  const [tab, setTab] = useState('tickets'); // 'tickets' | 'returns'
-  const [search, setSearch] = useState('');
-  const [ticketStatus, setTicketStatus] = useState('');
+  const [tab, setTab] = usePersistedState('tickets_subtab', 'tickets'); // 'tickets' | 'returns'
+  const [search, setSearch] = usePersistedState('tickets_search', initialSearch);
+  const [ticketStatus, setTicketStatus] = usePersistedState('tickets_status', '');
   const debouncedSearch = useDebounce(search, 300);
+
+  useEffect(() => {
+    if (searchNonce && initialSearch) {
+      setTab('tickets');
+      setSearch(initialSearch);
+    }
+  }, [initialSearch, searchNonce]);
 
   const [airlines, setAirlines] = useState([]);
   const [editingTicket, setEditingTicket] = useState(null);
@@ -340,7 +348,8 @@ export function TicketsReturnsPage() {
           title="Flight Ticket Queue"
           columns={ticketColumns}
           data={ticketsQuery.items}
-          emptyText={ticketsQuery.loading ? 'Loading flight tickets...' : 'No flight tickets found.'}
+          loading={ticketsQuery.loading}
+          emptyText="No flight tickets found."
           footer={
             <Pagination
               currentPage={ticketsQuery.page}
@@ -355,7 +364,8 @@ export function TicketsReturnsPage() {
           title="Upcoming Return Confirmations"
           columns={returnColumns}
           data={returnsQuery.items}
-          emptyText={returnsQuery.loading ? 'Loading return confirmations...' : 'No upcoming returns.'}
+          loading={returnsQuery.loading}
+          emptyText="No upcoming returns."
           footer={
             <Pagination
               currentPage={returnsQuery.page}

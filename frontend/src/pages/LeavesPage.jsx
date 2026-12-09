@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { useDebounce } from '../hooks/useDebounce';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { getStatusBadgeVariant } from '../utils/format';
 
 function calcInclusiveDays(startStr, endStr) {
@@ -42,7 +43,7 @@ function addDays(dateStr, days) {
   return d.toISOString().slice(0, 10);
 }
 
-export function LeavesPage() {
+export function LeavesPage({ initialSearch = '', searchNonce = 0 }) {
   const { user, hasPermission } = useAuth();
   const confirm = useConfirm();
 
@@ -51,14 +52,22 @@ export function LeavesPage() {
   const canSubmitForOthers =
     hasPermission('leave:view_all') || hasPermission('rbac:manage') || hasPermission('ticket:manage');
 
-  const [scope, setScope] = useState(() => {
-    if (canViewAll) return 'all';
-    if (canApprove) return 'pending_approval';
-    return 'mine';
-  });
-  const [statusFilter, setStatusFilter] = useState('');
-  const [search, setSearch] = useState('');
+  const defaultScope = canViewAll ? 'all' : canApprove ? 'pending_approval' : 'mine';
+  const [scope, setScope] = usePersistedState('leaves_scope', defaultScope);
+  const [statusFilter, setStatusFilter] = usePersistedState('leaves_status', '');
+  const [search, setSearch] = usePersistedState('leaves_search', initialSearch);
   const debouncedSearch = useDebounce(search, 300);
+
+  useEffect(() => {
+    if (scope === 'all' && !canViewAll) setScope(defaultScope);
+    if (scope === 'pending_approval' && !canApprove) setScope(defaultScope);
+  }, [scope, canViewAll, canApprove, defaultScope, setScope]);
+
+  useEffect(() => {
+    if (searchNonce && initialSearch) {
+      setSearch(initialSearch);
+    }
+  }, [initialSearch, searchNonce]);
 
   const [showCreate, setShowCreate] = useState(false);
   const [selectedLeave, setSelectedLeave] = useState(null);
@@ -638,7 +647,8 @@ export function LeavesPage() {
           title="Leave Requests"
           columns={columns}
           data={leavesQuery.items}
-          emptyText={leavesQuery.loading ? 'Loading leave requests...' : 'No leave requests found.'}
+          loading={leavesQuery.loading}
+          emptyText="No leave requests found."
           footer={
             <Pagination
               currentPage={leavesQuery.page}

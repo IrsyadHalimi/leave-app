@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Bell, Menu, Plus, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import { Button, Heading, Icon, Surface, Text } from '../atoms';
+import { Button, Heading, Icon, Surface, TableRowsSkeleton, Text } from '../atoms';
 import {
   ActivityItem,
   BrandLogo,
@@ -47,7 +47,7 @@ export function AdminSidebar({
 
       <aside
         className={cn(
-          'w-[240px] max-w-[85vw] shrink-0 bg-surface shadow-sidebar px-4 py-6 flex flex-col justify-between overflow-y-auto transition-transform duration-200',
+          'w-[240px] max-w-[85vw] shrink-0 bg-surface shadow-sidebar px-4 py-6 flex flex-col justify-between overflow-y-auto scrollbar-compact transition-transform duration-200',
           'fixed inset-y-0 left-0 z-50 lg:sticky lg:top-0 lg:h-screen lg:z-20 lg:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         )}
@@ -77,9 +77,9 @@ export function AdminSidebar({
               <Text
                 as="div"
                 size="sm"
-                weight="bold"
+                weight="semibold"
                 tone="muted"
-                className="uppercase tracking-[0.4px] px-3 mb-2"
+                className="uppercase tracking-[0.05em] px-3 mb-2"
               >
                 {group.title}
               </Text>
@@ -90,6 +90,7 @@ export function AdminSidebar({
                     label={item.label}
                     icon={item.icon}
                     badge={item.badge}
+                    showDot={item.showDot}
                     active={activeKey === item.key}
                     onClick={() => handleNavClick(item.key)}
                   />
@@ -114,12 +115,14 @@ export function AdminSidebar({
 }
 
 export function AdminTopbar({
+  searchSlot,
   searchValue,
   onSearchChange,
   searchPlaceholder = 'Search records, users, or IDs...',
   primaryActionLabel = 'New Record',
   onPrimaryAction,
   onNotificationClick,
+  hasUnreadNotifications = false,
   onOpenMobileMenu,
 }) {
   return (
@@ -137,12 +140,14 @@ export function AdminTopbar({
           </Button>
         )}
 
-        <SearchInput
-          value={searchValue}
-          onChange={onSearchChange}
-          placeholder={searchPlaceholder}
-          className="w-full max-w-[340px] min-w-0 h-[38px]"
-        />
+        {searchSlot || (
+          <SearchInput
+            value={searchValue}
+            onChange={onSearchChange}
+            placeholder={searchPlaceholder}
+            className="w-full max-w-[340px] min-w-0 h-[38px]"
+          />
+        )}
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -150,9 +155,16 @@ export function AdminTopbar({
           variant="white"
           size="icon"
           onClick={onNotificationClick}
-          aria-label="Notifications"
+          aria-label={hasUnreadNotifications ? 'Notifications (unread)' : 'Notifications'}
+          className="relative"
         >
           <Icon as={Bell} size="sm" className="text-ink-secondary" />
+          {hasUnreadNotifications && (
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 bg-danger absolute top-1.5 right-1.5 block"
+            />
+          )}
         </Button>
         <Button
           variant="primary"
@@ -181,6 +193,8 @@ export function DataTable({
   data = [],
   rowKey = 'id',
   highlightFirst = true,
+  loading = false,
+  skeletonRows = 5,
   emptyText = 'No records found.',
   footer,
   className,
@@ -202,14 +216,14 @@ export function DataTable({
         </div>
       )}
 
-      <div className="overflow-x-auto -mx-1 px-1">
+      <div className="overflow-x-auto scrollbar-compact -mx-1 px-1">
         <table className="w-full min-w-[560px] border-separate border-spacing-y-2 border-spacing-x-0">
           <thead>
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className="text-left text-[12px] font-bold uppercase tracking-[0.4px] text-ink-muted px-3.5 py-1.5 whitespace-nowrap"
+                  className="text-left text-[12px] font-semibold uppercase tracking-[0.05em] text-ink-muted px-3.5 py-1.5 whitespace-nowrap"
                 >
                   {col.label}
                 </th>
@@ -217,7 +231,9 @@ export function DataTable({
             </tr>
           </thead>
           <tbody>
-            {data.length === 0 ? (
+            {loading ? (
+              <TableRowsSkeleton columns={columns.length || 5} rows={skeletonRows} />
+            ) : data.length === 0 ? (
               <tr>
                 <td
                   colSpan={columns.length}

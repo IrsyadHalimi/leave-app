@@ -1,12 +1,12 @@
 import { Bell, Check } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { Badge, Button, Heading, Icon, Surface, Text } from '../components/atoms';
+import { Badge, Button, Heading, Icon, ListCardsSkeleton, Surface, Text } from '../components/atoms';
 import { Pagination } from '../components/molecules';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
 
-export function NotificationsPage() {
+export function NotificationsPage({ onUnreadChanged }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
   const notifQuery = usePaginatedQuery('/notifications', { pageSize: 10 });
@@ -14,6 +14,7 @@ export function NotificationsPage() {
   const markRead = async (id) => {
     await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
     notifQuery.refetch();
+    onUnreadChanged?.();
   };
 
   const triggerEngine = async () => {
@@ -26,6 +27,7 @@ export function NotificationsPage() {
     if (!ok) return;
     await apiRequest('/reminders/run', { method: 'POST' });
     notifQuery.refetch();
+    onUnreadChanged?.();
   };
 
   return (
@@ -47,9 +49,11 @@ export function NotificationsPage() {
       </div>
 
       <div className="flex flex-col gap-3">
-        {notifQuery.items.length === 0 ? (
+        {notifQuery.loading ? (
+          <ListCardsSkeleton count={4} />
+        ) : notifQuery.items.length === 0 ? (
           <Text size="md" tone="muted" className="py-10 text-center">
-            {notifQuery.loading ? 'Loading notifications...' : 'No notifications yet.'}
+            No notifications yet.
           </Text>
         ) : (
           notifQuery.items.map((n) => (

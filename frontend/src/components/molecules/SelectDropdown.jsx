@@ -86,7 +86,7 @@ export function SelectDropdown({
       {open && (
         <ul
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 bg-surface shadow-md max-h-60 overflow-y-auto py-1"
+          className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 bg-surface shadow-md max-h-60 overflow-y-auto scrollbar-compact py-1"
         >
           {options.length === 0 ? (
             <li className="px-3.5 py-2.5 text-[14px] text-ink-muted">No options available</li>

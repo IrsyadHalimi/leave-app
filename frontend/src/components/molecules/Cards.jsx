@@ -16,12 +16,12 @@ export function StatCard({
   return (
     <Surface elevation="sm" className={cn('p-5 flex flex-col gap-2.5 min-w-0', className)}>
       <div className="flex items-center justify-between gap-2">
-        <Text as="span" size="sm" weight="bold" tone="secondary" className="uppercase tracking-[0.4px]">
+        <Text as="span" size="sm" weight="semibold" tone="secondary" className="uppercase tracking-[0.05em]">
           {label}
         </Text>
         {icon && <Icon as={icon} size="sm" className={iconTone} />}
       </div>
-      <Heading as="div" size="xl" tone="primary">
+      <Heading as="div" size="xl" tone="primary" className="tabular-nums">
         {value}
       </Heading>
       {delta && (

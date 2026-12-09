@@ -20,6 +20,7 @@ import {
 } from '../components/molecules';
 import { EmployeesManagerOrganism } from '../components/organisms';
 import { usePaginatedQuery } from '../hooks/usePaginatedQuery';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { useConfirm } from '../context/ConfirmContext';
 
 const MASTER_RESOURCES = [
@@ -34,7 +35,7 @@ const MASTER_RESOURCES = [
 
 export function AdminSettingsPage() {
   const confirm = useConfirm();
-  const [tab, setTab] = useState('employees'); // 'employees' | 'rbac' | 'routes' | 'masters'
+  const [tab, setTab] = usePersistedState('settings_subtab', 'employees'); // 'employees' | 'rbac' | 'routes' | 'masters'
   const [feedback, setFeedback] = useState('');
 
   // RBAC State
@@ -49,7 +50,7 @@ export function AdminSettingsPage() {
   const [routeSteps, setRouteSteps] = useState([]);
 
   // Master Data State
-  const [masterResource, setMasterResource] = useState('sites');
+  const [masterResource, setMasterResource] = usePersistedState('settings_master_resource', 'sites');
   const masterQuery = usePaginatedQuery(`/masters/${masterResource}`, {
     pageSize: 10,
     enabled: tab === 'masters',

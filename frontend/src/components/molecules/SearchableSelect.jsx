@@ -7,7 +7,7 @@ import { Badge, Icon } from '../atoms';
  * SearchableSelect Molecule (Search Dropdown — Single or Multi-Select)
  * - Live search input inside the shadow-elevated dropdown panel.
  * - Supports multiple={false} (single value string) or multiple={true} (array of values).
- * - Zero borders, zero radius, Arial-only typography.
+ * - Zero borders, zero radius, DM Sans typography.
  */
 export function SearchableSelect({
   id,
@@ -185,7 +185,7 @@ export function SearchableSelect({
             </div>
           </div>
 
-          <ul role="listbox" className="max-h-56 overflow-y-auto py-1">
+          <ul role="listbox" className="max-h-56 overflow-y-auto scrollbar-compact py-1">
             {filteredOptions.length === 0 ? (
               <li className="px-3.5 py-3 text-[14px] text-ink-muted text-center">
                 {emptyText}

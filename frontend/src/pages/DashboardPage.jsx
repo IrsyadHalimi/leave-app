@@ -8,17 +8,28 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { Badge, Button, DateInput, Heading, Icon, Surface, Text } from '../components/atoms';
+import {
+  Badge,
+  Button,
+  DateInput,
+  Heading,
+  Icon,
+  Skeleton,
+  StatCardSkeleton,
+  Surface,
+  Text,
+} from '../components/atoms';
 import { FormField, SearchableSelect, StatCard } from '../components/molecules';
 import { ActiveLeavesMapOrganism } from '../components/organisms';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from '../context/ConfirmContext';
+import { usePersistedState } from '../hooks/usePersistedState';
 import { formatCurrency } from '../utils/format';
 
 export function DashboardPage({ onNavigate }) {
   const { hasPermission } = useAuth();
   const confirm = useConfirm();
-  const [filters, setFilters] = useState({
+  const [filters, setFilters] = usePersistedState('dashboard_filters', {
     site_id: '',
     department_id: '',
     start_date: '',
@@ -134,36 +145,47 @@ export function DashboardPage({ onNavigate }) {
 
       {/* 4 Symmetrical KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        <StatCard
-          label="Total Ticket Cost"
-          value={loading ? '...' : formatCurrency(kpis.total_ticket_cost)}
-          delta={`${kpis.total_tickets || 0} ticket legs`}
-          icon={DollarSign}
-          iconTone="text-brand"
-        />
-        <StatCard
-          label="Average Ticket Cost"
-          value={loading ? '...' : formatCurrency(kpis.avg_ticket_cost)}
-          delta={`${kpis.unbooked_tickets || 0} unbooked`}
-          deltaVariant={kpis.unbooked_tickets > 0 ? 'sky' : 'muted'}
-          icon={Plane}
-          iconTone="text-sky"
-        />
-        <StatCard
-          label="Pending Approvals"
-          value={loading ? '...' : String(kpis.pending_approvals || 0)}
-          delta={`${kpis.approved_leaves || 0} approved leaves`}
-          icon={Clock}
-          iconTone="text-sky"
-        />
-        <StatCard
-          label="Return Compliance"
-          value={loading ? '...' : `${kpis.return_compliance_rate ?? 100}%`}
-          delta={`${kpis.upcoming_returns_7d || 0} returning in 7d`}
-          deltaVariant="blue"
-          icon={CheckCircle2}
-          iconTone="text-brand"
-        />
+        {loading ? (
+          <>
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+          </>
+        ) : (
+          <>
+            <StatCard
+              label="Total Ticket Cost"
+              value={formatCurrency(kpis.total_ticket_cost)}
+              delta={`${kpis.total_tickets || 0} ticket legs`}
+              icon={DollarSign}
+              iconTone="text-brand"
+            />
+            <StatCard
+              label="Average Ticket Cost"
+              value={formatCurrency(kpis.avg_ticket_cost)}
+              delta={`${kpis.unbooked_tickets || 0} unbooked`}
+              deltaVariant={kpis.unbooked_tickets > 0 ? 'sky' : 'muted'}
+              icon={Plane}
+              iconTone="text-sky"
+            />
+            <StatCard
+              label="Pending Approvals"
+              value={String(kpis.pending_approvals || 0)}
+              delta={`${kpis.approved_leaves || 0} approved leaves`}
+              icon={Clock}
+              iconTone="text-sky"
+            />
+            <StatCard
+              label="Return Compliance"
+              value={`${kpis.return_compliance_rate ?? 100}%`}
+              delta={`${kpis.upcoming_returns_7d || 0} returning in 7d`}
+              deltaVariant="blue"
+              icon={CheckCircle2}
+              iconTone="text-brand"
+            />
+          </>
+        )}
       </div>
 
       {/* Visual Map: Active On-Leave Employees by POH Coordinates */}
@@ -179,7 +201,13 @@ export function DashboardPage({ onNavigate }) {
             </Heading>
             <Badge variant="sky">IDR</Badge>
           </div>
-          {monthly.length === 0 ? (
+          {loading ? (
+            <div className="grid grid-cols-6 gap-3 items-end h-[180px] pt-4">
+              {[45, 70, 55, 85, 65, 95].map((h, i) => (
+                <Skeleton key={i} className="w-full" style={{ height: `${h}%` }} />
+              ))}
+            </div>
+          ) : monthly.length === 0 ? (
             <Text size="sm" tone="muted" className="py-10 text-center">
               No flight ticket cost data for selected filters.
             </Text>
@@ -215,7 +243,13 @@ export function DashboardPage({ onNavigate }) {
             </Heading>
             <Badge variant="muted">{byDept.length} Depts</Badge>
           </div>
-          {byDept.length === 0 ? (
+          {loading ? (
+            <div className="flex flex-col gap-4 py-2">
+              <Skeleton className="h-6 w-full" />
+              <Skeleton className="h-6 w-5/6" />
+              <Skeleton className="h-6 w-3/4" />
+            </div>
+          ) : byDept.length === 0 ? (
             <Text size="sm" tone="muted" className="py-10 text-center">
               No department spend recorded yet.
             </Text>
@@ -255,7 +289,7 @@ export function DashboardPage({ onNavigate }) {
               Manage Tickets
             </Button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto scrollbar-compact">
             <table className="w-full min-w-[440px] border-separate border-spacing-y-2 border-spacing-x-0">
               <thead>
                 <tr>

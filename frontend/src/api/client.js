@@ -91,3 +91,32 @@ export async function apiRequest(path, { method = 'GET', body, params, auth = tr
 
   return data;
 }
+
+export async function apiDownload(path, { params, filename = 'export.csv' } = {}) {
+  const url = `${API_BASE}${path}${buildQuery(params)}`;
+
+  const doFetch = async (token) => {
+    const headers = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return fetch(url, { method: 'GET', headers });
+  };
+
+  let res = await doFetch(tokenStorage.getAccess());
+  if (res.status === 401 && tokenStorage.getRefresh()) {
+    const newAccess = await refreshAccessToken();
+    if (newAccess) res = await doFetch(newAccess);
+  }
+  if (!res.ok) {
+    throw new Error(`Export failed (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(objUrl);
+}

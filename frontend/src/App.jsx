@@ -1,24 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Calendar,
   CalendarDays,
+  FileBarChart2,
   LayoutDashboard,
   LogOut,
   Plane,
   Settings,
 } from 'lucide-react';
-import { Button, Heading, Icon, Text } from './components/atoms';
+import { apiRequest } from './api/client';
+import { Button, Heading, Icon, Skeleton, Text } from './components/atoms';
+import { GlobalSearch } from './components/molecules';
 import { AdminSidebar, AdminTopbar } from './components/organisms';
 import { AdminTemplate } from './components/templates';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ConfirmProvider, useConfirm } from './context/ConfirmContext';
+import { usePersistedState } from './hooks/usePersistedState';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LeaveCalendarPage } from './pages/LeaveCalendarPage';
 import { LeavesPage } from './pages/LeavesPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { TicketsReturnsPage } from './pages/TicketsReturnsPage';
 import { getInitials } from './utils/format';
 
@@ -30,6 +35,10 @@ const PAGE_TITLES = {
   calendar: {
     title: 'Leave & Return Calendar',
     subtitle: 'Monthly schedule of departing and returning employees without overlap',
+  },
+  reports: {
+    title: 'Leave Transaction Reports',
+    subtitle: 'Concise leave summary, classifications by month or department, and transaction details',
   },
   leaves: {
     title: 'Roster Leave & Approvals',
@@ -54,9 +63,45 @@ function AuthenticatedShell() {
   const confirm = useConfirm();
 
   const canSeeAnalytics = hasPermission('analytics:view') || hasPermission('leave:view_all') || hasPermission('leave:approve');
-  const [activeTab, setActiveTab] = useState(() => (canSeeAnalytics ? 'dashboard' : 'leaves'));
+  const canSeeSettings = hasPermission('rbac:manage') || hasPermission('workflow:manage') || hasPermission('master:manage');
+  const defaultTab = canSeeAnalytics ? 'dashboard' : 'leaves';
+
+  const [activeTab, setActiveTab] = usePersistedState('active_tab', defaultTab, 'tab');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [quickSearch, setQuickSearch] = useState('');
+  const [jumpSearch, setJumpSearch] = useState({ tab: '', term: '', nonce: 0 });
+  const [hasUnread, setHasUnread] = useState(false);
+
+  const refreshUnread = useCallback(() => {
+    apiRequest('/notifications', { params: { unread_only: true, page_size: 1 } })
+      .then((res) => setHasUnread((res.total || 0) > 0))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshUnread();
+    const timer = setInterval(refreshUnread, 60000);
+    return () => clearInterval(timer);
+  }, [refreshUnread]);
+
+  // Safety guard: ensure persisted tab is permitted for the signed-in user
+  useEffect(() => {
+    const allowed = new Set(['leaves', 'tickets', 'notifications', 'reports']);
+    if (canSeeAnalytics) {
+      allowed.add('dashboard');
+      allowed.add('calendar');
+    }
+    if (canSeeSettings) {
+      allowed.add('settings');
+    }
+    if (!allowed.has(activeTab)) {
+      setActiveTab(defaultTab);
+    }
+  }, [activeTab, canSeeAnalytics, canSeeSettings, defaultTab, setActiveTab]);
+
+  const handleGlobalSearchSelect = (targetTab, searchTerm) => {
+    setActiveTab(targetTab);
+    setJumpSearch({ tab: targetTab, term: searchTerm, nonce: Date.now() });
+  };
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -84,7 +129,12 @@ function AuthenticatedShell() {
       label: hasPermission('ticket:manage') ? 'Tickets & Returns' : 'My Tickets & Return',
       icon: Plane,
     });
-    overviewItems.push({ key: 'notifications', label: 'Reminders', icon: Bell });
+    overviewItems.push({
+      key: 'reports',
+      label: canSeeAnalytics ? 'Reports' : 'My Leave Report',
+      icon: FileBarChart2,
+    });
+    overviewItems.push({ key: 'notifications', label: 'Reminders', icon: Bell, showDot: hasUnread });
 
     const systemItems = [];
     if (
@@ -100,7 +150,7 @@ function AuthenticatedShell() {
       { title: 'Operations', items: overviewItems },
       { title: 'System', items: systemItems },
     ];
-  }, [canSeeAnalytics, hasPermission]);
+  }, [canSeeAnalytics, hasPermission, hasUnread]);
 
   const handleNavSelect = (key) => {
     if (key === 'logout') {
@@ -131,12 +181,11 @@ function AuthenticatedShell() {
       }
       topbar={
         <AdminTopbar
-          searchValue={quickSearch}
-          onSearchChange={setQuickSearch}
-          searchPlaceholder="Quick jump to leaves or tickets..."
+          searchSlot={<GlobalSearch onSelectResult={handleGlobalSearchSelect} />}
           primaryActionLabel="New Leave"
           onPrimaryAction={() => setActiveTab('leaves')}
           onNotificationClick={() => setActiveTab('notifications')}
+          hasUnreadNotifications={hasUnread}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
       }
@@ -153,12 +202,25 @@ function AuthenticatedShell() {
         </div>
       }
     >
-      {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
-      {activeTab === 'calendar' && <LeaveCalendarPage />}
-      {activeTab === 'leaves' && <LeavesPage />}
-      {activeTab === 'tickets' && <TicketsReturnsPage />}
-      {activeTab === 'notifications' && <NotificationsPage />}
-      {activeTab === 'settings' && <AdminSettingsPage />}
+      <div key={activeTab} className="page-enter">
+        {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
+        {activeTab === 'calendar' && <LeaveCalendarPage />}
+        {activeTab === 'reports' && <ReportsPage />}
+        {activeTab === 'leaves' && (
+          <LeavesPage
+            initialSearch={jumpSearch.tab === 'leaves' ? jumpSearch.term : ''}
+            searchNonce={jumpSearch.tab === 'leaves' ? jumpSearch.nonce : 0}
+          />
+        )}
+        {activeTab === 'tickets' && (
+          <TicketsReturnsPage
+            initialSearch={jumpSearch.tab === 'tickets' ? jumpSearch.term : ''}
+            searchNonce={jumpSearch.tab === 'tickets' ? jumpSearch.nonce : 0}
+          />
+        )}
+        {activeTab === 'notifications' && <NotificationsPage onUnreadChanged={refreshUnread} />}
+        {activeTab === 'settings' && <AdminSettingsPage />}
+      </div>
     </AdminTemplate>
   );
 }
@@ -167,10 +229,12 @@ function AppGate() {
   const { isAuthenticated, initializing } = useAuth();
   if (initializing) {
     return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center">
-        <Text size="md" tone="muted">
-          Loading workspace...
-        </Text>
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="w-full max-w-[360px] bg-surface shadow-sm p-6 flex flex-col gap-3">
+          <Skeleton className="h-6 w-36" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
       </div>
     );
   }

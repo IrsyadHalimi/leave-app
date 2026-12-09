@@ -339,7 +339,7 @@ export function InputShowcaseOrganism() {
           <Text size="sm" tone="secondary">
             Pantau perubahan nilai secara langsung, termasuk input angka bertipe text yang otomatis bernilai &quot;0&quot; saat dihapus.
           </Text>
-          <pre className="bg-canvas p-4 text-[12px] text-ink max-w-full overflow-x-auto whitespace-pre-wrap break-words leading-[1.6] shadow-inset">
+          <pre className="bg-canvas p-4 text-[12px] text-ink max-w-full overflow-x-auto scrollbar-compact whitespace-pre-wrap break-words leading-[1.6] shadow-inset">
             {JSON.stringify(form, null, 2)}
           </pre>
         </Surface>

@@ -22,6 +22,7 @@ import { DataTable } from './AdminOrganisms';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePaginatedQuery } from '../../hooks/usePaginatedQuery';
+import { usePersistedState } from '../../hooks/usePersistedState';
 
 const EMPTY_FORM = {
   employee_code: '',
@@ -45,9 +46,9 @@ const EMPTY_FORM = {
  */
 export function EmployeesManagerOrganism({ onUsersChanged }) {
   const confirm = useConfirm();
-  const [search, setSearch] = useState('');
-  const [siteFilter, setSiteFilter] = useState('');
-  const [deptFilter, setDeptFilter] = useState('');
+  const [search, setSearch] = usePersistedState('emp_search', '');
+  const [siteFilter, setSiteFilter] = usePersistedState('emp_site', '');
+  const [deptFilter, setDeptFilter] = usePersistedState('emp_dept', '');
   const debouncedSearch = useDebounce(search, 300);
 
   const [showForm, setShowForm] = useState(false);
@@ -525,7 +526,8 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
         title="Employee Directory"
         columns={columns}
         data={usersQuery.items}
-        emptyText={usersQuery.loading ? 'Loading employees...' : 'No employees found.'}
+        loading={usersQuery.loading}
+        emptyText="No employees found."
         footer={
           <Pagination
             currentPage={usersQuery.page}
