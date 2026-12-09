@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Save, UserCheck, UserX, X } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Save, UserCheck, UserX, X } from 'lucide-react';
 import { apiRequest } from '../../api/client';
 import {
   Badge,
@@ -57,6 +57,11 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
+  // Quick Change Password Panel
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [passwordForm, setPasswordForm] = useState({ password: '', confirm_password: '' });
+  const [savingPassword, setSavingPassword] = useState(false);
+
   // Dynamic master options
   const [masters, setMasters] = useState({
     sites: [],
@@ -101,6 +106,7 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
   const usersQuery = usePaginatedQuery('/users', { params: queryParams, pageSize: 8 });
 
   const openCreate = () => {
+    setPasswordTarget(null);
     setEditingUser(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
@@ -108,6 +114,7 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
   };
 
   const openEdit = (row) => {
+    setPasswordTarget(null);
     setEditingUser(row);
     setForm({
       employee_code: row.employee_code || '',
@@ -127,21 +134,34 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
     setFeedback({ type: '', text: '' });
   };
 
+  const openChangePassword = (row) => {
+    setShowForm(false);
+    setEditingUser(null);
+    setPasswordTarget(row);
+    setPasswordForm({ password: '', confirm_password: '' });
+    setFeedback({ type: '', text: '' });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (submitting) return;
     setFeedback({ type: '', text: '' });
 
     const isEdit = Boolean(editingUser);
-    if (!isEdit && (!form.password || form.password.length < 6)) {
+    const trimmedPassword = form.password.trim();
+    if (!isEdit && trimmedPassword.length < 6) {
       setFeedback({ type: 'error', text: 'Password must be at least 6 characters.' });
+      return;
+    }
+    if (isEdit && trimmedPassword && trimmedPassword.length < 6) {
+      setFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
       return;
     }
 
     const ok = await confirm({
       title: isEdit ? 'Save Employee Changes?' : 'Create New Employee?',
       message: isEdit
-        ? `Update employee profile and roles for ${form.full_name} (${form.employee_code})?`
+        ? `Update employee profile${trimmedPassword ? ', password,' : ''} and roles for ${form.full_name} (${form.employee_code})?`
         : `Add new employee ${form.full_name} (${form.employee_code})?`,
       confirmLabel: isEdit ? 'Save Changes' : 'Create Employee',
       variant: 'primary',
@@ -151,18 +171,24 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
     setSubmitting(true);
     try {
       if (isEdit) {
+        const updateBody = {
+          employee_code: form.employee_code.trim(),
+          full_name: form.full_name.trim(),
+          email: form.email.trim(),
+          phone: form.phone.trim() || null,
+          site_id: form.site_id || null,
+          department_id: form.department_id || null,
+          job_level_id: form.job_level_id || null,
+          roster_pattern_id: form.roster_pattern_id || null,
+          homebase_location_id: form.homebase_location_id || null,
+          is_active: form.is_active,
+        };
+        if (trimmedPassword) {
+          updateBody.password = trimmedPassword;
+        }
         await apiRequest(`/users/${editingUser.id}`, {
           method: 'PUT',
-          body: {
-            full_name: form.full_name,
-            phone: form.phone || null,
-            site_id: form.site_id || null,
-            department_id: form.department_id || null,
-            job_level_id: form.job_level_id || null,
-            roster_pattern_id: form.roster_pattern_id || null,
-            homebase_location_id: form.homebase_location_id || null,
-            is_active: form.is_active,
-          },
+          body: updateBody,
         });
         await apiRequest(`/users/${editingUser.id}/roles`, {
           method: 'PUT',
@@ -174,7 +200,10 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             })),
           },
         });
-        setFeedback({ type: 'success', text: `Employee ${form.full_name} updated.` });
+        setFeedback({
+          type: 'success',
+          text: `Employee ${form.full_name} updated${trimmedPassword ? ' (password changed)' : ''}.`,
+        });
       } else {
         await apiRequest('/users', {
           method: 'POST',
@@ -183,7 +212,7 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             full_name: form.full_name.trim(),
             email: form.email.trim(),
             phone: form.phone.trim() || null,
-            password: form.password,
+            password: trimmedPassword,
             site_id: form.site_id || null,
             department_id: form.department_id || null,
             job_level_id: form.job_level_id || null,
@@ -202,6 +231,46 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (!passwordTarget || savingPassword) return;
+    setFeedback({ type: '', text: '' });
+
+    const pwd = passwordForm.password.trim();
+    const confirmPwd = passwordForm.confirm_password.trim();
+    if (pwd.length < 6) {
+      setFeedback({ type: 'error', text: 'New password must be at least 6 characters.' });
+      return;
+    }
+    if (pwd !== confirmPwd) {
+      setFeedback({ type: 'error', text: 'Password confirmation does not match.' });
+      return;
+    }
+
+    const ok = await confirm({
+      title: `Change Password for ${passwordTarget.full_name}?`,
+      message: `Set a new password for ${passwordTarget.email}? Existing sessions for this employee will be signed out.`,
+      confirmLabel: 'Change Password',
+      variant: 'primary',
+    });
+    if (!ok) return;
+
+    setSavingPassword(true);
+    try {
+      await apiRequest(`/users/${passwordTarget.id}`, {
+        method: 'PUT',
+        body: { password: pwd },
+      });
+      setFeedback({ type: 'success', text: `Password updated for ${passwordTarget.full_name}.` });
+      setPasswordTarget(null);
+      setPasswordForm({ password: '', confirm_password: '' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Failed to update password' });
+    } finally {
+      setSavingPassword(false);
     }
   };
 
@@ -309,6 +378,14 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             Edit
           </Button>
           <Button
+            variant="white"
+            size="sm"
+            leftIcon={<Icon as={KeyRound} size={14} />}
+            onClick={() => openChangePassword(row)}
+          >
+            Password
+          </Button>
+          <Button
             variant={row.is_active ? 'white' : 'primary'}
             size="icon"
             onClick={() => handleToggleActive(row)}
@@ -392,7 +469,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
                   value={form.employee_code}
                   onChange={(e) => setForm((p) => ({ ...p, employee_code: e.target.value }))}
                   placeholder="EMP-0007"
-                  disabled={Boolean(editingUser)}
                   required
                 />
               </FormField>
@@ -410,7 +486,6 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
                   value={form.email}
                   onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
                   placeholder="name@mining.co.id"
-                  disabled={Boolean(editingUser)}
                   required
                 />
               </FormField>
@@ -424,17 +499,19 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              {!editingUser && (
-                <FormField label="Initial Password" required>
-                  <TextInput
-                    type="password"
-                    value={form.password}
-                    onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                    placeholder="Min. 6 characters"
-                    required
-                  />
-                </FormField>
-              )}
+              <FormField
+                label={editingUser ? 'New Password (Optional)' : 'Initial Password'}
+                helper={editingUser ? 'Leave blank to keep current password.' : 'Minimum 6 characters.'}
+                required={!editingUser}
+              >
+                <TextInput
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                  placeholder={editingUser ? 'Leave blank to keep current' : 'Min. 6 characters'}
+                  required={!editingUser}
+                />
+              </FormField>
               <FormField label="Site">
                 <SearchableSelect
                   options={masters.sites}
@@ -515,6 +592,66 @@ export function EmployeesManagerOrganism({ onUsersChanged }) {
                 leftIcon={<Icon as={Save} size="sm" />}
               >
                 {submitting ? 'Saving...' : editingUser ? 'Save Changes' : 'Create Employee'}
+              </Button>
+            </div>
+          </form>
+        </Surface>
+      )}
+
+      {/* Quick Change Password Panel */}
+      {passwordTarget && (
+        <Surface elevation="md" className="p-5 sm:p-6 relative z-20 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Icon as={KeyRound} size="md" className="text-brand" />
+              <div>
+                <Heading as="h2" size="lg">
+                  Change Password — {passwordTarget.full_name}
+                </Heading>
+                <Text size="sm" tone="muted">
+                  {passwordTarget.employee_code} &bull; {passwordTarget.email}
+                </Text>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPasswordTarget(null)}
+              aria-label="Close password panel"
+            >
+              <Icon as={X} size="sm" />
+            </Button>
+          </div>
+          <form onSubmit={handleChangePasswordSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+            <FormField label="New Password" helper="Minimum 6 characters." required>
+              <TextInput
+                type="password"
+                value={passwordForm.password}
+                onChange={(e) => setPasswordForm((p) => ({ ...p, password: e.target.value }))}
+                placeholder="Enter new password"
+                required
+              />
+            </FormField>
+            <FormField label="Confirm New Password" helper="Re-enter the new password." required>
+              <TextInput
+                type="password"
+                value={passwordForm.confirm_password}
+                onChange={(e) => setPasswordForm((p) => ({ ...p, confirm_password: e.target.value }))}
+                placeholder="Confirm new password"
+                required
+              />
+            </FormField>
+            <div className="flex justify-end gap-2 pb-5">
+              <Button variant="white" onClick={() => setPasswordTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={savingPassword}
+                leftIcon={<Icon as={KeyRound} size="sm" />}
+              >
+                {savingPassword ? 'Updating...' : 'Update Password'}
               </Button>
             </div>
           </form>

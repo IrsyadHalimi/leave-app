@@ -63,8 +63,11 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    full_name: str | None = None
+    employee_code: str | None = Field(default=None, min_length=2, max_length=40)
+    full_name: str | None = Field(default=None, min_length=2, max_length=140)
+    email: EmailStr | None = None
     phone: str | None = None
+    password: str | None = Field(default=None, min_length=6)
     site_id: uuid.UUID | None = None
     department_id: uuid.UUID | None = None
     job_level_id: uuid.UUID | None = None

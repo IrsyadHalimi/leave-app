@@ -556,3 +556,57 @@ def test_leave_reports_summary_transactions_scoping_and_csv(client: TestClient):
     assert "text/csv" in csv_res.headers["content-type"]
     assert "Request #,Month,Employee Code" in csv_res.text
 
+
+
+# ==================== 8. ADMIN EDIT USER & CHANGE PASSWORD ====================
+
+def test_admin_edit_user_and_change_password(client: TestClient):
+    admin = _auth_header(_login(client, "admin@mining.co.id"))
+    emp_tok = _login(client, "karyawan@mining.co.id")
+    emp = _auth_header(emp_tok)
+    emp_me = client.get("/api/v1/auth/me", headers=emp).json()
+
+    # Non-admin cannot edit user or change password
+    forbidden = client.put(
+        f"/api/v1/users/{emp_me['id']}",
+        headers=emp,
+        json={"full_name": "Unauthorized Edit", "password": "newpassword123"},
+    )
+    assert forbidden.status_code == 403
+
+    # Admin updates profile and changes password
+    upd = client.put(
+        f"/api/v1/users/{emp_me['id']}",
+        headers=admin,
+        json={
+            "full_name": "Budi Santoso Updated",
+            "phone": "+6281200011122",
+            "password": "newpassword456",
+        },
+    )
+    assert upd.status_code == 200, upd.text
+    assert upd.json()["full_name"] == "Budi Santoso Updated"
+    assert upd.json()["phone"] == "+6281200011122"
+
+    # Old refresh token revoked after password change
+    old_ref = client.post("/api/v1/auth/refresh", json={"refresh_token": emp_tok["refresh_token"]})
+    assert old_ref.status_code == 401
+
+    # Old password fails, new password succeeds
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "karyawan@mining.co.id", "password": "password123"},
+        ).status_code
+        == 401
+    )
+    new_tok = _login(client, "karyawan@mining.co.id", "newpassword456")
+    assert new_tok["access_token"]
+
+    # Restore original profile & password cleanly
+    restore = client.put(
+        f"/api/v1/users/{emp_me['id']}",
+        headers=admin,
+        json={"full_name": emp_me["full_name"], "password": "password123"},
+    )
+    assert restore.status_code == 200

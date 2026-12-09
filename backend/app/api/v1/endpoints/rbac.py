@@ -1,7 +1,8 @@
+from datetime import datetime, timezone
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -13,7 +14,7 @@ from app.api.deps import (
 from app.api.v1.endpoints.auth import serialize_user
 from app.core.security import hash_password
 from app.db.session import get_db
-from app.models.rbac import Permission, Role, RolePermission, User, UserRole
+from app.models.rbac import Permission, RefreshToken, Role, RolePermission, User, UserRole
 from app.schemas.auth import UserCreate, UserOut, UserUpdate
 from app.schemas.common import MessageResponse, PaginatedResponse
 from app.schemas.rbac import (
@@ -201,8 +202,48 @@ def update_user(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+
+    updates = payload.model_dump(exclude_unset=True)
+
+    if "email" in updates and updates["email"] is not None:
+        normalized_email = updates["email"].strip().lower()
+        existing = db.scalar(select(User).where(User.email == normalized_email, User.id != user.id))
+        if existing:
+            raise HTTPException(status_code=400, detail="Email already registered")
+        updates["email"] = normalized_email
+
+    if "employee_code" in updates and updates["employee_code"] is not None:
+        normalized_code = updates["employee_code"].strip()
+        existing = db.scalar(
+            select(User).where(User.employee_code == normalized_code, User.id != user.id)
+        )
+        if existing:
+            raise HTTPException(status_code=400, detail="Employee code already exists")
+        updates["employee_code"] = normalized_code
+
+    if "full_name" in updates and updates["full_name"] is not None:
+        updates["full_name"] = updates["full_name"].strip()
+
+    revoke_sessions = False
+    if "password" in updates:
+        pwd = updates.pop("password")
+        if pwd:
+            user.password_hash = hash_password(pwd)
+            revoke_sessions = True
+
+    if updates.get("is_active") is False:
+        revoke_sessions = True
+
+    for k, v in updates.items():
         setattr(user, k, v)
+
+    if revoke_sessions:
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(timezone.utc))
+        )
+
     db.commit()
     db.refresh(user)
     return serialize_user(db, user)
