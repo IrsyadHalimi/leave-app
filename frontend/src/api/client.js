@@ -55,7 +55,7 @@ export function extractApiError(data, status) {
 
 async function safeFetch(url, options) {
   try {
-    return await fetch(url, options);
+    return await fetch(url, { credentials: 'include', ...options });
   } catch {
     const err = new Error(
       'Unable to connect to the server. Please check your connection or make sure the backend is running.'
@@ -199,4 +199,40 @@ export async function apiDownload(path, { params, filename = 'export.csv' } = {}
   a.click();
   a.remove();
   URL.revokeObjectURL(objUrl);
+}
+
+
+export function getGatewayOrigin() {
+  try {
+    return new URL(API_BASE).origin;
+  } catch {
+    return 'http://localhost:8000';
+  }
+}
+
+export async function ssoGatewayLogin(email, password) {
+  const res = await fetch(`${getGatewayOrigin()}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = new Error(data?.detail || `SSO sign-in failed (HTTP ${res.status}).`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+export async function ssoGatewayLogout() {
+  try {
+    await fetch(`${getGatewayOrigin()}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch {
+    // Ignore network errors during single logout
+  }
 }

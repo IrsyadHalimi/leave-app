@@ -135,5 +135,5 @@ def get_me(
     db: Session = Depends(get_db),
 ):
     base = serialize_user(db, current_user)
-    perms = sorted(get_user_permission_codes(db, current_user.id))
+    perms = sorted(get_user_permission_codes(db, current_user.id) | getattr(current_user, "_sso_permissions", set()))
     return UserMeResponse(**base.model_dump(), permissions=perms)
