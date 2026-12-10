@@ -13,6 +13,7 @@ from app.api.deps import (
     require_permission,
 )
 from app.api.v1.endpoints.leaves import serialize_ticket
+from app.core.event_bus import publish_event
 from app.db.session import get_db
 from app.models.leave import LeaveFlightTicket, LeaveRequest, ReturnConfirmation
 from app.models.master import Site
@@ -170,6 +171,22 @@ def confirm_return(
     db.refresh(rc)
     emp = db.get(User, leave.user_id)
     site = db.get(Site, emp.site_id) if emp and emp.site_id else None
+    if payload.confirmation_status == "ARRIVED_AT_SITE":
+        publish_event(
+            "leave.return.confirmed",
+            source="leave-app",
+            payload={
+                "leave_id": str(leave.id),
+                "request_number": leave.request_number,
+                "employee_code": emp.employee_code if emp else None,
+                "employee_email": emp.email if emp else None,
+                "employee_name": emp.full_name if emp else None,
+                "site_code": site.code if site else None,
+                "site_name": site.name if site else None,
+                "return_date": rc.expected_return_date.isoformat(),
+                "confirmed_by_name": current_user.full_name,
+            },
+        )
     return ReturnConfirmationOut(
         id=rc.id,
         leave_request_id=rc.leave_request_id,

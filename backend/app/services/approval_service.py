@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_user_permission_codes
+from app.core.event_bus import publish_event
 from app.models.leave import (
     LeaveApprovalStep,
     LeaveExtension,
@@ -383,6 +384,27 @@ def process_approval_action(
 
     db.commit()
     db.refresh(leave)
+    if leave.status == "APPROVED":
+        emp = db.get(User, leave.user_id)
+        from app.models.master import Site
+        site = db.get(Site, emp.site_id) if emp and emp.site_id else None
+        publish_event(
+            "leave.request.approved",
+            source="leave-app",
+            payload={
+                "leave_id": str(leave.id),
+                "request_number": leave.request_number,
+                "employee_code": emp.employee_code if emp else None,
+                "employee_email": emp.email if emp else None,
+                "employee_name": emp.full_name if emp else None,
+                "site_code": site.code if site else None,
+                "site_name": site.name if site else None,
+                "start_date": leave.start_date.isoformat(),
+                "end_date": leave.end_date.isoformat(),
+                "return_to_site_date": leave.return_to_site_date.isoformat(),
+                "approved_by_name": actor.full_name,
+            },
+        )
     return leave
 
 
